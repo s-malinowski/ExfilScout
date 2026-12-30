@@ -1,0 +1,179 @@
+//! Overlay windows and global hotkeys. The overlays are ordinary always-on-top windows.
+use crate::{err, scan, store::Store, with, Res};
+use serde_json::{json, Value};
+use std::{collections::HashMap, sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Mutex}, time::Duration};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const OVERLAYS: [(&str, f64, f64); 2] = [("minimap", 420.0, 320.0), ("compass", 260.0, 300.0)];
+/// Must match the main window in tauri.conf.json, as all windows share one browser process.
+/// Keeps timers running at full speed while the game covers the app.
+const BROWSER: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding";
+/// Moved out of sight instead of hidden: showing a hidden window would take focus from the game.
+const AWAY: PhysicalPosition<i32> = PhysicalPosition::new(-32000, -32000);
+static POPUP: AtomicU64 = AtomicU64::new(0);
+/// Chosen by the user, and set while the overlays draw nothing outside raids. Either lets clicks through.
+static LOCKED: AtomicBool = AtomicBool::new(false);
+static RESTING: AtomicBool = AtomicBool::new(false);
+
+fn remember(app: &AppHandle, w: &WebviewWindow) {
+    if let (Ok(p), Ok(s), Ok(f)) = (w.outer_position(), w.inner_size(), w.scale_factor()) {
+        let (p, s) = (p.to_logical::<f64>(f), s.to_logical::<f64>(f));
+        let place = json!({ "x": p.x, "y": p.y, "w": s.width, "h": s.height });
+        let _ = with(&app.state::<Mutex<Store>>(), |db| db.set_setting(&format!("window:{}", w.label()), &place));
+    }
+}
+
+pub fn remember_all(app: &AppHandle) {
+    OVERLAYS.iter().filter_map(|o| app.get_webview_window(o.0)).for_each(|w| remember(app, &w));
+}
+
+/// Lets clicks through or not, and keeps the overlay out of Alt+Tab. Both go together because
+/// changing the first rewrites the window's style.
+fn set_through(w: &WebviewWindow, through: bool) -> Res<()> {
+    use ::windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
+    w.set_ignore_cursor_events(through).map_err(err)?;
+    let it = w.clone();
+    w.run_on_main_thread(move || {
+        if let Ok(h) = it.hwnd() {
+            unsafe {
+                let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+                SetWindowLongPtrW(h, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize));
+            }
+        }
+    })
+    .map_err(err)
+}
+
+fn overlay<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?view={label}").into()))
+        .title(format!("ExfilScout {label}"))
+        .additional_browser_args(BROWSER)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+}
+
+/// True while the cursor is still about where the price was asked for.
+fn pointing_at(x: i32, y: i32) -> bool {
+    scan::cursor().is_ok_and(|p| (p.x - x).abs() <= 60 && (p.y - y).abs() <= 60)
+}
+
+/// Shows the price card next to a point on the screen until the cursor leaves it, for 7 seconds at most.
+#[tauri::command]
+pub async fn show_item(app: AppHandle, x: i32, y: i32) -> Res<()> {
+    let w = match app.get_webview_window("item") {
+        Some(w) => w,
+        // Protected from capture, so the next check never reads the card itself.
+        None => overlay(&app, "item").inner_size(340.0, 300.0).content_protected(true).build().map_err(err)?,
+    };
+    set_through(&w, true)?;
+    // Reading takes a moment; by now the cursor may be somewhere else.
+    // A new window always opens on the screen, so it has to be moved away as well.
+    if !pointing_at(x, y) {
+        return w.set_position(AWAY).map_err(err);
+    }
+    let size = w.outer_size().map_err(err)?;
+    let (width, height) = (size.width as i32, size.height as i32);
+    let mut at = PhysicalPosition::new(x + 20, y + 80);
+    let mut up = false;
+    if let Ok(Some(m)) = app.monitor_from_point(x.into(), y.into()) {
+        let (left, top) = (m.position().x, m.position().y);
+        up = at.y + height > top + m.size().height as i32;
+        if up {
+            at.y = (y - 110 - height).max(top);
+        }
+        at.x = at.x.min(left + m.size().width as i32 - width).max(left);
+    }
+    w.eval(format!("document.body.classList.toggle('up', {up})")).map_err(err)?;
+    let mine = POPUP.fetch_add(1, Ordering::Relaxed) + 1;
+    w.set_position(at).map_err(err)?;
+    std::thread::spawn(move || {
+        for _ in 0..70 {
+            std::thread::sleep(Duration::from_millis(100));
+            // A newer card has its own watcher.
+            if POPUP.load(Ordering::Relaxed) != mine {
+                return;
+            }
+            if !pointing_at(x, y) {
+                break;
+            }
+        }
+        let _ = w.set_position(AWAY);
+    });
+    Ok(())
+}
+
+/// Opens or closes an overlay; returns whether it is open now. Async, as building a window in a sync command deadlocks on Windows.
+#[tauri::command]
+pub async fn toggle_window(app: AppHandle, kind: String) -> Res<bool> {
+    let (label, w, h) = OVERLAYS.into_iter().find(|o| o.0 == kind).ok_or("Unknown window")?;
+    if let Some(open) = app.get_webview_window(label) {
+        remember(&app, &open);
+        open.close().map_err(err)?;
+        return Ok(false);
+    }
+    let place = with(&app.state::<Mutex<Store>>(), |s| s.settings())?.remove(&format!("window:{label}")).unwrap_or_default();
+    let n = |k: &str, d: f64| place.get(k).and_then(Value::as_f64).unwrap_or(d);
+    let made = overlay(&app, label)
+        .inner_size(n("w", w).max(120.0), n("h", h).max(120.0))
+        .position(n("x", 40.0), n("y", 40.0))
+        .build()
+        .map_err(err)?;
+    set_through(&made, LOCKED.load(Ordering::Relaxed))?;
+    Ok(true)
+}
+
+/// Locked or resting overlays let every click through to the game.
+#[tauri::command]
+pub fn lock_windows(app: AppHandle, locked: Option<bool>, resting: Option<bool>) -> Res<()> {
+    for (state, new) in [(&LOCKED, locked), (&RESTING, resting)] {
+        if let Some(new) = new {
+            state.store(new, Ordering::Relaxed);
+        }
+    }
+    let locked = LOCKED.load(Ordering::Relaxed) || RESTING.load(Ordering::Relaxed);
+    for w in OVERLAYS.iter().filter_map(|o| app.get_webview_window(o.0)) {
+        set_through(&w, locked)?;
+    }
+    Ok(())
+}
+
+/// Replaces all hotkeys; returns the ones Windows refused, usually because another app holds them.
+#[tauri::command]
+pub fn set_hotkeys(app: AppHandle, keys: HashMap<String, String>) -> Res<Vec<String>> {
+    let shortcuts = app.global_shortcut();
+    shortcuts.unregister_all().map_err(err)?;
+    let mut refused = vec![];
+    for (action, key) in keys.into_iter().filter(|k| !k.1.trim().is_empty()) {
+        let name = action.clone();
+        let done = shortcuts.on_shortcut(key.as_str(), move |app, _, e| {
+            if e.state() != ShortcutState::Pressed {
+                return;
+            }
+            if name == "price" {
+                let app = app.clone();
+                std::thread::spawn(move || scan::check(&app, false));
+            } else {
+                let _ = app.emit("hotkey", &name);
+            }
+        });
+        if done.is_err() {
+            refused.push(action);
+        }
+    }
+    Ok(refused)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn zoom_keys_are_valid() {
+        for key in ["Ctrl+Alt+Equal", "Ctrl+Alt+Minus"] {
+            assert!(key.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{key}");
+        }
+    }
+}

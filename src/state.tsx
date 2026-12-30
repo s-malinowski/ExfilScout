@@ -1,0 +1,110 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadGame, type Game, type Mode } from "./data";
+import type { Vec } from "./geo";
+import type { Mate } from "./MapView";
+import { inferred, statuses, type Docs, type Quests, type Status } from "./logic";
+
+export type Profile = { id: number; name: string; mode: Mode };
+export type Raid = { raid_id: string; location: string; online: boolean; at: string; ended_at: string | null; hidden: boolean };
+export type Folder = { path: string; exists: boolean } | null;
+type Now = { place: string | null; raid: string | null; started: string | null; position: Position | null; unplaced: boolean };
+export type Boot = { profiles: Profile[]; settings: Record<string, unknown>; logs: Folder; shots: Folder };
+export type Position = Vec & { yaw: number };
+type Progress = { quests: Quests; docs: Docs; raids: Raid[] };
+
+const useApp = () => {
+  const [boot, setBoot] = useState<Boot>();
+  const [progress, setProgress] = useState<Progress>({ quests: {}, docs: {}, raids: [] });
+  const [game, setGame] = useState<Game>();
+  const [map, setMap] = useState("customs");
+  const [now, setNow] = useState<Now>();
+  const position = now?.position ?? undefined;
+  const raidStart = now?.started ? Date.parse(now.started.replace(" ", "T")) : undefined;
+  const [problem, setProblem] = useState<string>();
+  const [target, setTarget] = useState<(Vec & { label: string })[]>([]);
+
+  const [seen, setSeen] = useState<{ map: string; stop: number; time: string }>();
+  const [pins, setPins] = useState<Record<string, Vec[]>>({});
+  /** Adds or removes a marked spot on the open map. The oldest of three makes room for a fourth. */
+  const pin = useCallback((p: Vec, remove: boolean) => setPins((all) => {
+    const here = (all[map] ?? []).filter((o) => o.x !== p.x || o.z !== p.z);
+    return { ...all, [map]: remove ? here : [...here, p].slice(-3) };
+  }), [map]);
+  const [squad, setSquad] = useState<Mate[]>([]);
+
+  const guard = useCallback(async <T,>(work: Promise<T>): Promise<T | undefined> => {
+    try {
+      return await work;
+    } catch (e) {
+      setProblem(String(e));
+    }
+  }, []);
+  const refresh = useCallback(async () => setBoot(await invoke<Boot>("bootstrap")), []);
+  useEffect(() => void guard(refresh()), [guard, refresh]);
+
+  const profile = boot?.profiles.find((p) => p.id === boot.settings.profile) ?? boot?.profiles[0];
+  const id = profile?.id;
+  const mode = profile?.mode;
+  const current = useRef(id);
+  current.current = id;
+  const played = useRef(mode);
+  played.current = mode;
+
+  const reload = useCallback(async () => {
+    if (id === undefined) return;
+    const p = await invoke<Progress>("progress", { profile: id });
+    if (current.current === id) setProgress(p);
+  }, [id]);
+  useEffect(() => void guard(reload()), [guard, reload]);
+
+  const loadData = useCallback(async (force = false) => {
+    if (!mode) return;
+    const g = await loadGame(mode, force);
+    // A slow answer for the previous character must not replace the current one.
+    if (played.current === mode) setGame(g);
+  }, [mode]);
+  useEffect(() => {
+    setGame(undefined);
+    void guard(loadData());
+    const timer = setInterval(() => void guard(loadData()), 20 * 60_000);
+    return () => clearInterval(timer);
+  }, [guard, loadData]);
+
+  useEffect(() => {
+    const off = [
+      listen<Now>("now", (e) => setNow(e.payload)),
+      listen<string>("problem", (e) => setProblem(e.payload)),
+      listen("game", () => void guard(refresh().then(reload))),
+    ];
+    // Anything sent before the listeners were ready is picked up here.
+    void guard(Promise.all(off).then(() => Promise.all([refresh(), invoke<Now>("now").then(setNow)])));
+    return () => off.forEach((o) => void o.then((f) => f()));
+  }, [guard, refresh, reload]);
+
+  // Runs again once game data arrives, so a raid already in progress opens its map too.
+  const place = now?.place?.toLowerCase();
+  useEffect(() => {
+    const found = place && game && Object.values(game.maps).find((m) => m.nameId.toLowerCase() === place || m.scenePath?.toLowerCase() === place);
+    if (found) setMap(found.normalizedName), setSeen(undefined);
+  }, [place, now?.raid, game]);
+
+  // The game does not log level or faction, but accepted tasks give a lower bound and the side.
+  const docs = useMemo(() => (game ? inferred(game.tasks, progress.quests, progress.docs) : progress.docs), [game, progress]);
+  const status = useMemo(() => (game ? statuses(game.tasks, progress.quests, docs) : {}) as Record<string, Status>, [game, progress, docs]);
+  const setDoc = useCallback((key: string, value: unknown) => {
+    if (id === undefined) return;
+    setProgress((p) => ({ ...p, docs: { ...p.docs, [key]: value } }));
+    void guard(invoke("set_doc", { profile: id, key, value }));
+  }, [guard, id]);
+  const setCount = (key: string, n: number) => setDoc("counts", { ...progress.docs.counts, [key]: Math.max(0, n) });
+  const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
+  const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
+
+  return { boot, profile, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+};
+
+const Ctx = createContext<ReturnType<typeof useApp> | null>(null);
+export const AppProvider = ({ children }: { children: ReactNode }) => <Ctx value={useApp()}>{children}</Ctx>;
+export const useStore = () => useContext(Ctx)!;

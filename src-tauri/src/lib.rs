@@ -1,0 +1,268 @@
+mod data;
+pub mod logs;
+mod net;
+mod scan;
+pub mod shots;
+mod store;
+mod watch;
+mod windows;
+
+use serde_json::{json, Value};
+use std::{path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use store::{Export, Progress, Store, MODES};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
+
+type Db<'a> = State<'a, Mutex<Store>>;
+type Res<T> = Result<T, String>;
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn with<T>(db: &Mutex<Store>, f: impl FnOnce(&mut Store) -> rusqlite::Result<T>) -> Res<T> {
+    f(&mut db.lock().unwrap_or_else(|p| p.into_inner())).map_err(err)
+}
+
+/// The folder set by the user, else the detected one.
+fn folder(app: &AppHandle, key: &str) -> Option<PathBuf> {
+    let set = with(&app.state::<Mutex<Store>>(), |s| s.settings()).ok()?.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(PathBuf::from);
+    set.or_else(|| match key {
+        "logsPath" => watch::detect_logs(),
+        _ => Some(app.path().document_dir().ok()?.join("Escape from Tarkov").join("Screenshots")),
+    })
+}
+
+#[tauri::command]
+fn bootstrap(app: AppHandle, db: Db) -> Res<Value> {
+    let (profiles, settings) = with(&db, |s| Ok((s.profiles()?, s.settings()?)))?;
+    let state = |key| folder(&app, key).map(|p| json!({ "path": p, "exists": p.is_dir() }));
+    Ok(json!({ "profiles": profiles, "settings": settings, "logs": state("logsPath"), "shots": state("shotsPath") }))
+}
+
+#[tauri::command]
+fn progress(db: Db, profile: i64) -> Res<Progress> {
+    with(&db, |s| s.progress(profile))
+}
+
+#[tauri::command]
+fn set_quest(db: Db, profile: i64, id: String, state: Option<String>) -> Res<()> {
+    if state.as_deref().is_some_and(|s| !["active", "failed", "complete", "locked"].contains(&s)) {
+        return Err("Unknown task state".into());
+    }
+    with(&db, |s| s.set_quest(profile, &id, state.as_deref())).map(drop)
+}
+
+#[tauri::command]
+fn set_doc(db: Db, profile: i64, key: String, value: Value) -> Res<()> {
+    with(&db, |s| s.set_doc(profile, &key, &value)).map(drop)
+}
+
+#[tauri::command]
+fn set_setting(db: Db, key: String, value: Value) -> Res<()> {
+    with(&db, |s| s.set_setting(&key, &value)).map(drop)
+}
+
+#[tauri::command]
+fn hide_raid(db: Db, profile: i64, raid: String, hidden: bool) -> Res<()> {
+    with(&db, |s| s.hide_raid(profile, &raid, hidden)).map(drop)
+}
+
+#[tauri::command]
+fn create_profile(db: Db, name: String, mode: String) -> Res<i64> {
+    if name.trim().is_empty() || !MODES.contains(&mode.as_str()) {
+        return Err("Enter a profile name and mode".into());
+    }
+    with(&db, |s| s.create_profile(name.trim(), &mode))
+}
+
+#[tauri::command]
+fn rename_profile(db: Db, id: i64, name: String) -> Res<()> {
+    with(&db, |s| s.rename_profile(id, name.trim())).map(drop)
+}
+
+#[tauri::command]
+fn delete_profile(db: Db, id: i64) -> Res<bool> {
+    with(&db, |s| s.delete_profile(id)).map(|n| n > 0)
+}
+
+#[tauri::command]
+fn export_profile(db: Db, id: i64, path: PathBuf) -> Res<()> {
+    let (profile, progress) = with(&db, |s| Ok((s.profiles()?.into_iter().find(|p| p.id == id), s.progress(id)?)))?;
+    let p = profile.ok_or("No such profile")?;
+    let out = Export { format: "exfilscout-1".into(), name: p.name, mode: p.mode, progress };
+    std::fs::write(path, serde_json::to_vec_pretty(&out).map_err(err)?).map_err(err)
+}
+
+#[tauri::command]
+fn import_profile(db: Db, path: PathBuf) -> Res<i64> {
+    let e: Export = serde_json::from_slice(&std::fs::read(path).map_err(err)?).map_err(|e| format!("This is not an ExfilScout profile backup: {e}"))?;
+    if e.format != "exfilscout-1" || !MODES.contains(&e.mode.as_str()) {
+        return Err("Unsupported backup format".into());
+    }
+    with(&db, |s| s.import(&e))
+}
+
+#[tauri::command(async)]
+fn import_logs(app: AppHandle, db: Db) -> Res<Value> {
+    let dir = folder(&app, "logsPath").filter(|p| p.is_dir()).ok_or("Game log folder not found. Choose it in Settings.")?;
+    let store = db.lock().unwrap_or_else(|p| p.into_inner());
+    let (sessions, applied, skipped) = watch::import_history(&dir, &store)?;
+    Ok(json!({ "sessions": sessions, "applied": applied, "skipped": skipped }))
+}
+
+#[tauri::command(async)]
+fn load_data(app: AppHandle, mode: String, name: String, force: bool) -> Res<Response> {
+    let cache = app.path().app_cache_dir().map_err(err)?;
+    data::load(&cache, &mode, &name, force).map(Response::new)
+}
+
+/// Opens a web page in the default browser. Only the sites the game data links to.
+#[tauri::command]
+fn open_url(url: String) -> Res<()> {
+    let allowed = ["https://escapefromtarkov.fandom.com/", "https://tarkov.dev/", "https://github.com/the-hideout/"];
+    if !allowed.iter().any(|a| url.starts_with(a)) {
+        return Err("Address not allowed".into());
+    }
+    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(drop).map_err(err)
+}
+
+type Live<'a> = State<'a, Arc<net::Live>>;
+
+/// The main window describes the current map once; overlays and phones only draw it.
+#[tauri::command]
+fn publish(app: AppHandle, live: Live, snap: Value) -> Res<()> {
+    *live.snapshot.lock().unwrap_or_else(|p| p.into_inner()) = Some(snap.clone());
+    app.emit("snapshot", snap).map_err(err)
+}
+
+#[tauri::command]
+fn snapshot(live: Live) -> Option<Value> {
+    live.snapshot.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+#[tauri::command(async)]
+fn share(app: AppHandle, live: Live) -> Res<String> {
+    let files = app.asset_resolver();
+    net::start(&live, net::PORT, Box::new(move |name| files.get(name.into()).map(|a| (a.bytes, a.mime_type))))
+}
+
+/// Without a code this app is the host, so no request leaves the computer.
+#[tauri::command(async)]
+fn squad_sync(live: Live, code: Option<String>, me: Value) -> Res<Vec<Value>> {
+    match code {
+        Some(code) => net::sync(&code, &me),
+        None => live.join(me),
+    }
+}
+
+#[tauri::command]
+fn now(state: tauri::State<Mutex<watch::Now>>) -> watch::Now {
+    state.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn set_hover(on: bool) {
+    scan::HOVER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Saves the progress picture where the user chose. Only PNG data is accepted.
+#[tauri::command]
+fn save_png(path: PathBuf, bytes: Vec<u8>) -> Res<()> {
+    if !bytes.starts_with(b"\x89PNG") || path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
+        return Err("Not a PNG picture".into());
+    }
+    std::fs::write(path, bytes).map_err(err)
+}
+
+fn follow(app: AppHandle) {
+    let mut w = watch::Watcher::default();
+    let mut played = None;
+    let mut now = watch::Now::default();
+    // ponytail: polling twice a second; switch to change notifications if it ever shows up in a profile
+    for tick in 0u64.. {
+        if tick % 4 == 0 {
+            if let Some(dir) = folder(&app, "logsPath") {
+                let (entries, context) = w.poll_logs(&dir);
+                now.apply(&entries);
+                if !entries.is_empty() {
+                    let done = with(&app.state::<Mutex<Store>>(), |s| {
+                        s.apply(context, &entries)?;
+                        s.select_played(context, &mut played)
+                    });
+                    let _ = match done {
+                        Ok(_) => app.emit("game", &entries),
+                        Err(e) => app.emit("problem", e),
+                    };
+                }
+            }
+        }
+        if let Some(name) = folder(&app, "shotsPath").and_then(|d| w.poll_shots(&d, now.raid.as_deref())) {
+            now.screenshot(&name);
+        }
+        let shared = app.state::<Mutex<watch::Now>>();
+        let mut shared = shared.lock().unwrap();
+        if *shared != now {
+            *shared = now.clone();
+            let _ = app.emit("now", &now);
+        }
+        drop(shared);
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// True when ExfilScout already runs; its window is brought to the front. A second copy would lose
+/// every hotkey to the first one.
+fn already_running() -> bool {
+    use ::windows::{core::w, Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE}}};
+    unsafe {
+        // Never closed: Windows frees it when the app ends.
+        let made = CreateMutexW(None, false, w!("app.exfilscout.desktop"));
+        if made.is_err() || GetLastError() != ERROR_ALREADY_EXISTS {
+            return false;
+        }
+        if let Ok(window) = FindWindowW(w!("Tauri Window"), w!("ExfilScout")) {
+            let _ = ShowWindow(window, SW_RESTORE);
+            let _ = SetForegroundWindow(window);
+        }
+    }
+    true
+}
+
+pub fn run() {
+    let testing = cfg!(debug_assertions) && std::env::var_os("EXFILSCOUT_TEST_DIR").is_some();
+    if !testing && already_running() {
+        return;
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            // Debug builds can be pointed elsewhere, so tests never touch real progress.
+            #[cfg(debug_assertions)]
+            let dir = std::env::var_os("EXFILSCOUT_TEST_DIR").map(PathBuf::from).unwrap_or(dir);
+            std::fs::create_dir_all(&dir)?;
+            app.manage(Mutex::new(Store::open(&dir.join("exfilscout.db"))?));
+            app.manage(Arc::new(net::Live::default()));
+            app.manage(Mutex::new(watch::Now::default()));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || follow(handle));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || scan::run(handle));
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            // Overlays must not keep the app alive once the main window is gone.
+            if w.label() == "main" && matches!(e, tauri::WindowEvent::CloseRequested { .. }) {
+                windows::remember_all(w.app_handle());
+                w.app_handle().exit(0);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
+            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png,
+            windows::toggle_window, windows::show_item, windows::lock_windows, windows::set_hotkeys
+        ])
+        .run(tauri::generate_context!())
+        .expect("ExfilScout could not start");
+}

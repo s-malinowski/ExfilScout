@@ -1,0 +1,72 @@
+//! Game data from json.tarkov.dev, cached on disk so the app also works offline.
+use std::{fs, path::Path, sync::{atomic::{AtomicU32, Ordering}, Arc}, time::Duration};
+
+const FILES: [&str; 8] = ["tasks", "maps", "items", "hideout", "traders", "crafts", "barters", "prices"];
+const MAX_AGE: Duration = Duration::from_secs(15 * 60);
+
+fn agent() -> Result<ureq::Agent, String> {
+    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).timeout(Duration::from_secs(60)).user_agent("ExfilScout").build())
+}
+
+/// `name` is an endpoint, optionally with a language suffix such as `tasks_en`.
+pub fn load(cache: &Path, mode: &str, name: &str, force: bool) -> Result<String, String> {
+    let (base, lang) = name.split_once('_').unwrap_or((name, "en"));
+    if !crate::store::MODES.contains(&mode) || !FILES.contains(&base) || lang != "en" {
+        return Err(format!("Unknown data: {mode}/{name}"));
+    }
+    let file = cache.join(format!("{mode}-{name}.json"));
+    let fresh = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < MAX_AGE);
+    if fresh && !force {
+        if let Ok(text) = fs::read_to_string(&file) {
+            return Ok(text);
+        }
+    }
+    match download(&format!("https://json.tarkov.dev/{mode}/{name}")) {
+        Ok(text) => {
+            // Fresh data is still good when it cannot be cached.
+            let _ = save(&file, &text);
+            Ok(text)
+        }
+        Err(e) => fs::read_to_string(&file).map_err(|_| format!("Could not download {name}: {e}")),
+    }
+}
+
+/// Writes then renames, so a crash never leaves half a file behind. The temporary name is unique,
+/// as the same file can be downloaded twice at once.
+fn save(file: &Path, text: &str) -> std::io::Result<()> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let tmp = file.with_extension(format!("{}-{}.tmp", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+    fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, file).inspect_err(|_| drop(fs::remove_file(&tmp)))
+}
+
+fn download(url: &str) -> Result<String, String> {
+    let mut text = String::new();
+    let reader = agent()?.get(url).call().map_err(|e| e.to_string())?.into_reader();
+    std::io::Read::read_to_string(&mut std::io::Read::take(reader, 200 << 20), &mut text).map_err(|e| e.to_string())?;
+    serde_json::from_str::<serde::de::IgnoredAny>(&text).map_err(|e| format!("damaged response: {e}"))?;
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_saves_all_succeed() {
+        let dir = std::env::temp_dir().join(format!("exfilscout-cache-{}", std::process::id()));
+        let file = dir.join("regular-tasks.json");
+        let text = "x".repeat(200_000);
+        fs::create_dir_all(&dir).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| drop(save(&file, &text)));
+            }
+        });
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary files left");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

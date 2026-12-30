@@ -1,0 +1,30 @@
+import type { Task } from "./data";
+
+// Season 2 tasks that tarkov.dev does not have yet, so they would be missing from the map and the lists.
+// Their ids come from the game log; spots marked "about here" are placed from guides and the map drawing, not measured.
+// ponytail: written by hand; delete an entry once tarkov.dev has the task (its own data wins until then).
+const CUSTOMS = "56f40101d2720b2a4d8b45d6", INTERCHANGE = "5714dbc024597771384a510d";
+type Spot = { map: string; at?: [number, number, number]; count?: number; text: string };
+
+const task = (id: string, name: string, page: string, spots: Spot[], before: string[] = []): Task => ({
+  id, name, trader: "5935c25fb3acc3127c3d8cd9", wikiLink: `https://escapefromtarkov.fandom.com/wiki/${page}`, minPlayerLevel: 1, experience: 0, factionName: "Any", kappaRequired: false, lightkeeperRequired: false,
+  taskRequirements: before.map((t) => ({ task: t, status: ["complete"] })), neededKeys: [], finishRewards: { items: [], traderStanding: [], offerUnlock: [], craftUnlock: [] },
+  objectives: spots.map((s, i) => ({ id: `${id}-${i}`, type: "visit", description: s.text, optional: false, count: s.count ?? 1, maps: s.map ? [s.map] : [], zones: s.at ? [{ id: `${id}-${i}`, map: s.map, position: { x: s.at[0], y: s.at[1], z: s.at[2] } }] : [] })),
+});
+
+const PEACE = "6b13e179f59dfc4a9f698e8d";
+export const SEASON: Task[] = [
+  task("6b082d8218435408c90b9684", "Reshaping the Market", "Reshaping_the_Market", [{ map: "", text: "Hand over a full expeditionary or metal fuel tank (community goal)" }]),
+  task(PEACE, "Peace Begins with Me", "Peace_Begins_with_Me", [{ map: "", count: 5, text: "Eliminate Scavs on Ground Zero, Interchange, Streets, Customs, Woods, Shoreline or Lighthouse. Do not attack UNTAR" }]),
+  task("6b13ebdbf644adbfe16e57c1", "Lay the Cable", "Lay_the_Cable", [
+    { map: CUSTOMS, at: [-336, 2, -86], text: "Stash a power item or electronics in the shack at the UN Checkpoint extract" },
+    { map: CUSTOMS, at: [502, 7, 92], text: "Stash a power item or electronics in the dark metal shack at the UNTAR post, in the clearing by the power pylon south-west of the new gas station (about here)" },
+    { map: INTERCHANGE, at: [280, 23, 435], text: "Stash a power item or electronics on the tables near the Ural truck at the transit to Customs" },
+    { map: INTERCHANGE, at: [-124, 21, 245], text: "Stash a power item or electronics in the UNTAR camp outside, south of the mall: under the tarps behind the long green tent (about here)" },
+  ], [PEACE]),
+];
+
+/** Adds the season tasks that the downloaded data lacks. */
+export function addSeason(tasks: Record<string, Task>): void {
+  for (const t of SEASON) tasks[t.id] ??= structuredClone(t);
+}

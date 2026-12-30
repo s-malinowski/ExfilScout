@@ -1,0 +1,80 @@
+# ExfilScout
+
+A free companion app for Escape from Tarkov on Windows. It shows your position, tasks and extracts on the map, tracks quests from the game's own logs, and checks item prices. No account, no subscription, no server.
+
+![Customs with active tasks and a route to one of them](docs/map.png)
+
+This is a beta, made in spare time. Game patches can break parts of it until they are updated.
+
+## What it does
+
+- **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
+- **Guide me**: rings the spots of a task on the map and shows the way and the distance.
+- **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
+- **Tasks**: reads accepted, finished and failed tasks from the game logs. Regular, PvE and seasonal characters are kept apart.
+- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, which tasks and hideout stations need it, and barters that take it.
+- **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
+
+| Price check | Minimap | Compass |
+|---|---|---|
+| ![Price card](docs/price.png) | ![Minimap](docs/minimap.png) | ![Compass](docs/compass.png) |
+
+## Is it safe?
+
+ExfilScout reads the log files and screenshots the game writes to disk. The price check takes a small picture of the screen around the cursor and reads it with Windows text recognition; the picture is not saved or sent. The app never touches game memory, network traffic or game files.
+
+Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
+
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev. Your progress stays on your computer.
+
+## First run
+
+1. In the game, bind a screenshot key under Settings, Controls, and use borderless mode.
+2. In ExfilScout, open Settings, check both folders, then choose **Import from logs**.
+3. Set your level and faction there, trader levels under Traders, and station levels under Hideout.
+4. Press the screenshot key in a raid to see your position.
+
+The installer is not signed, so Windows SmartScreen may warn about it.
+
+## Hotkeys
+
+All of them can be changed in Settings.
+
+| Key | Action |
+|---|---|
+| Alt+D | Check the price of the item under the cursor |
+| Ctrl+Alt+M, Ctrl+Alt+C | Show or hide the minimap, the compass |
+| Ctrl+Alt+E | Guide to the next extract |
+| Ctrl+Alt+=, Ctrl+Alt+- | Zoom the map in, out |
+| Ctrl+Alt+L | Lock overlays, so clicks reach the game |
+| Ctrl+Alt+F | Fade overlays |
+| Ctrl+Alt+X | Clear the target |
+
+Hold Alt and drag to move an overlay. Alt + right click on the map or minimap marks a spot.
+
+## Known limits
+
+- Your position updates only when you take a screenshot. The game does not report it any other way.
+- The game does not log your level, trader levels or hideout, so you set them by hand.
+- The price check reads English item names only. A few items with very small or unusual names are not recognised.
+- The BTR route is not tracked; you can note the stop where you saw it.
+- Task data comes from tarkov.dev, so tasks added in the last few days can be missing. The app says when you have one.
+- Windows only.
+
+Progress is stored in `%APPDATA%\app.exfilscout.desktop\exfilscout.db`. Use **Save backup** in Settings to export a profile.
+
+## Build
+
+Needs Node 22, stable Rust and a C compiler.
+
+    npm install
+    npm run tauri dev
+    npm run release
+
+`npm run release` makes the installer without the paths of your computer in it. Tests: `npm test`, and `cargo test --lib` in `src-tauri`. After changing dependencies, run `python licences.py`.
+
+## Licence
+
+The code is under the MIT licence. The map drawings are not: they are CC BY-NC-SA 4.0, so an app that shows them must stay non-commercial. See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+ExfilScout is an independent fan project, not affiliated with Battlestate Games.
