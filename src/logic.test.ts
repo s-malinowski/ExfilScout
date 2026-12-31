@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
 import { addSeason, SEASON } from "./season.ts";
-import { ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
+import { gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -120,4 +120,14 @@ test("an ended craft is announced once and forgotten when it is collected", () =
   assert.deepEqual(finished([a, b], [], 20), { fresh: [a], done: ["a"] });
   assert.deepEqual(finished([a, b], ["a"], 20).fresh, []);
   assert.deepEqual(finished([b], ["a"], 40), { fresh: [b], done: ["b"] });
+});
+
+test("ammo search takes calibers and guns", () => {
+  const round = (id: string, name: string) => ({ id, name, shortName: id, types: ["ammo"], properties: { caliber: id } }) as unknown as Item;
+  const gun = (name: string, shortName: string, ammo: string[]) => ({ id: name, name, shortName, types: ["gun"], properties: { allowedAmmo: ammo } }) as unknown as Item;
+  const all = Object.fromEntries([gun("Colt M4A1 5.56x45 assault rifle", "M4A1", ["a"]), gun("Kalashnikov AK-74N 5.45x39 assault rifle", "AK-74N", ["b"]), gun("HK MP5 9x19 submachine gun", "MP5", ["c"])].map((g) => [g.id, g]));
+  const found = (q: string) => gunsNamed(all, q).map((g) => g.shortName);
+  assert.deepEqual([found("m4"), found("ak 74"), found("ak74n"), found("AK-74"), found("5.45"), found(""), found("zzz")], [["M4A1"], ["AK-74N"], ["AK-74N"], ["AK-74N"], ["AK-74N"], [], []]);
+  const m995 = round("a", "5.56x45mm M995");
+  assert.deepEqual(["556", "5.56 m995", "5.56x45", "7.62", ""].map((q) => roundNamed(m995, "5.56x45mm", q)), [true, true, true, false, true]);
 });

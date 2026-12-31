@@ -2,6 +2,7 @@ import { useAlerts } from "./alerts";
 import { Ammo } from "./Ammo";
 import { useMemo, useState, type CSSProperties } from "react";
 import { distance, maps } from "./geo";
+import { Guns } from "./Guns";
 import { Hideout, useNow } from "./Hideout";
 import { findItems, Items } from "./Items";
 import { invoke } from "@tauri-apps/api/core";
@@ -18,7 +19,7 @@ import { useUpdate } from "./update";
 import { Face, Icon } from "./ui";
 import type { Task } from "./data";
 
-const PAGES = { map: "Map", quests: "Tasks", items: "Items", ammo: "Ammo", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
+const PAGES = { map: "Map", quests: "Tasks", items: "Items", ammo: "Ammo", guns: "Guns", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
 type Page = keyof typeof PAGES;
 
 function TaskCard({ task, map }: { task: Task; map?: string }) {
@@ -149,7 +150,7 @@ export function App() {
       <main key={page}>
         {update.installing && <div role="status" className="alert calm">Updating ExfilScout to {update.version}. It closes for a few seconds and opens again by itself.</div>}
         {problem && <div role="alert" className="alert"><span>{problem}</span><button onClick={() => setProblem(undefined)}>Close</button></div>}
-        {page === "settings" ? <Settings refused={refused} update={update} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} />, quests: <Quests onMap={() => setPage("map")} />, items: <Items />, ammo: <Ammo />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}
+        {page === "settings" ? <Settings refused={refused} update={update} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} />, quests: <Quests onMap={() => setPage("map")} />, items: <Items />, ammo: <Ammo />, guns: <Guns />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}
       </main>
     </div>
   );

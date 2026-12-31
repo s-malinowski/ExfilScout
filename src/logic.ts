@@ -171,6 +171,20 @@ export function calibers(items: Record<string, Item>): { name: string; rounds: I
   }).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }
 
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Guns a search means. Every word has to start a word of the name, so "ak 74", "ak74n" and "m4" all work. */
+export function gunsNamed(items: Record<string, Item>, query: string): Item[] {
+  const words = query.split(/\s+/).map(plain).filter(Boolean);
+  if (!words.length) return [];
+  return Object.values(items).filter((i) => {
+    if (!i.properties?.allowedAmmo?.length || !i.types.includes("gun")) return false;
+    const name = `${i.name} ${i.shortName}`.split(/\s+/).flatMap((w) => [w, ...w.split("-")]).map(plain);
+    return words.every((w) => name.some((n) => n.startsWith(w)));
+  });
+}
+/** Whether a round's name or its caliber has every word of a search, dots and dashes aside. */
+export const roundNamed = (i: Item, caliber: string, query: string) => query.split(/\s+/).map(plain).every((w) => `${caliber} ${i.name}`.split(/\s+/).some((x) => plain(x).includes(w)));
+
 /** Everything that has ended by now, and which of it was not announced yet. */
 export function finished<T extends { id: string; end: number }>(all: T[], told: string[], now: number): { fresh: T[]; done: string[] } {
   const over = all.filter((x) => x.end <= now);
@@ -190,12 +204,14 @@ export function fleaFee(base: number, price: number, count: number, flea: Flea):
   return Math.ceil(base * flea.sellOfferFeeRate * curve(offer) * count + price * flea.sellRequirementFeeRate * curve(ask) * count);
 }
 
-export type Source = { cost: number; via: "flea" | "trader" | "barter" | "none"; trader?: string; barter?: Barter };
-type Access = { game: Game; docs: Docs; status: Record<string, Status> };
+/** `locked`: this profile lacks the trader level or the finished task for it. */
+export type Source = { cost: number; via: "flea" | "trader" | "barter" | "none"; trader?: string; level?: number; locked?: boolean; barter?: Barter };
+/** `any` also takes offers this profile has not unlocked. */
+export type Access = { game: Game; docs: Docs; status: Record<string, Status>; any?: boolean };
 
 const unlocked = ({ docs, status }: Access, o: Pick<Offer, "trader" | "minTraderLevel" | "taskUnlock">) =>
   (docs.traders?.[o.trader] ?? 1) >= (o.minTraderLevel ?? 1) && (!o.taskUnlock || status[o.taskUnlock] === "complete");
-const onFlea = (a: Access, i: Item) => (a.docs.level ?? 1) >= a.game.flea.minPlayerLevel && !i.types.includes("noFlea") && fleaPrice(i) > 0;
+const onFlea = (a: Access, i: Item) => (a.any || (a.docs.level ?? 1) >= a.game.flea.minPlayerLevel) && !i.types.includes("noFlea") && fleaPrice(i) > 0;
 
 /** Trader offers this profile can use first, then by price, and whether the item can be bought at all right now. */
 export function buying(a: Access, i: Item): { offer?: Offer; now: boolean } {
@@ -207,14 +223,14 @@ export function buying(a: Access, i: Item): { offer?: Offer; now: boolean } {
 export function cheapest(a: Access, id: string, barters: Map<string, Barter[]>, depth = 1): Source {
   const item = a.game.items[id];
   if (!item) return { cost: 0, via: "none" };
-  const options: Source[] = item.buyFromTrader.filter((o) => unlocked(a, o)).map((o) => ({ cost: o.priceRUB, via: "trader", trader: o.trader }));
+  const options: Source[] = item.buyFromTrader.filter((o) => a.any || unlocked(a, o)).map((o) => ({ cost: o.priceRUB, via: "trader", trader: o.trader, level: o.minTraderLevel ?? 1, locked: !unlocked(a, o) }));
   if (onFlea(a, item)) options.push({ cost: fleaPrice(item), via: "flea" });
   // ponytail: a barter's own inputs are priced as cash only; raise depth if nested barters ever matter
   if (depth)
     for (const b of barters.get(id) ?? []) {
-      if (!unlocked(a, b)) continue;
+      if (!a.any && !unlocked(a, b)) continue;
       const parts = b.requiredItems.map((r) => ({ s: cheapest(a, r.item, barters, depth - 1), n: r.count }));
-      if (parts.every((p) => p.s.via !== "none")) options.push({ cost: parts.reduce((x, p) => x + p.s.cost * p.n, 0) / b.offeredItem.count, via: "barter", trader: b.trader, barter: b });
+      if (parts.every((p) => p.s.via !== "none")) options.push({ cost: parts.reduce((x, p) => x + p.s.cost * p.n, 0) / b.offeredItem.count, via: "barter", trader: b.trader, level: b.minTraderLevel, locked: !unlocked(a, b), barter: b });
     }
   return options.sort((x, y) => x.cost - y.cost)[0] ?? { cost: 0, via: "none" };
 }

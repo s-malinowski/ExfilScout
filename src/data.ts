@@ -19,11 +19,17 @@ export type Task = {
   requiredPrestige?: string | null; gameMode?: string[] | null; objectives: Objective[]; finishRewards: Rewards; neededKeys: { keys?: string[]; map?: string }[];
 };
 export type Offer = { trader: string; price: number; priceRUB: number; minTraderLevel?: number; taskUnlock?: string | null; buyLimit?: number };
+export type Slot = { id: string; nameId: string; name: string; required: boolean; filters: { allowedItems: string[] } };
 export type Item = {
   id: string; name: string; shortName: string; iconLink: string; gridImageLink: string; basePrice: number; width: number; height: number; types: string[];
   lastLowPrice: number | null; avg24hPrice: number | null; changeLast48hPercent: number | null; wikiLink?: string;
   buyFromTrader: Offer[]; sellToTrader: Offer[]; containsItems?: Stack[] | null;
-  properties?: { caliber?: string; ammoType?: string; damage?: number; penetrationPower?: number; armorDamage?: number; projectileCount?: number; initialSpeed?: number; lightBleedModifier?: number; heavyBleedModifier?: number } | null;
+  weight: number; categories: string[]; conflictingItems?: string[]; conflictingSlotIds?: string[];
+  properties?: {
+    propertiesType?: string; slots?: Slot[] | null; ergonomics?: number; recoilModifier?: number; recoilVertical?: number; recoilHorizontal?: number; fireRate?: number; capacity?: number;
+    allowedAmmo?: string[] | null; presets?: string[]; defaultPreset?: string | null; baseItem?: string;
+    caliber?: string; ammoType?: string; damage?: number; penetrationPower?: number; armorDamage?: number; projectileCount?: number; initialSpeed?: number; lightBleedModifier?: number; heavyBleedModifier?: number;
+  } | null;
 };
 export type Extract = { id: string; name: string; faction: string; position: Vec; outline?: Vec[]; switches?: string[]; transferItem?: Stack | null; [k: string]: unknown };
 export type GameMap = {

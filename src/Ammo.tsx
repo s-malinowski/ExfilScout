@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Item } from "./data";
-import { bleeding, bleeds, buying, calibers, damage, fleaPrice } from "./logic";
+import { bleeding, bleeds, buying, calibers, damage, fleaPrice, gunsNamed, roundNamed } from "./logic";
 import { useStore } from "./state";
 import { Icon, rub } from "./ui";
 
@@ -18,20 +18,22 @@ export function Ammo() {
   const [mine, setMine] = useState(false);
   const [sort, setSort] = useState(0);
   const all = useMemo(() => (game ? calibers(game.items) : []), [game]);
+  const named = useMemo(() => (game ? gunsNamed(game.items, query) : []), [game, query]);
   if (!game) return null;
-  const q = query.trim().toLowerCase();
+  const fed = new Set(named.flatMap((g) => g.properties!.allowedAmmo!));
   const by = COLUMNS[sort][1];
-  const fits = (i: Item) => i.name.toLowerCase().includes(q) && i.properties!.penetrationPower! >= least && (!bleed || bleeding(i)) && (!mine || buying({ game, docs, status }, i).now);
-  const shown = all.filter((c) => !only || c.name === only).map((c) => ({ ...c, rounds: c.rounds.filter(fits).sort((a, b) => by(b) - by(a)) })).filter((c) => c.rounds.length);
+  const fits = (i: Item, caliber: string) => (fed.has(i.id) || roundNamed(i, caliber, query)) && i.properties!.penetrationPower! >= least && (!bleed || bleeding(i)) && (!mine || buying({ game, docs, status }, i).now);
+  const shown = all.filter((c) => !only || c.name === only).map((c) => ({ ...c, rounds: c.rounds.filter((i) => fits(i, c.name)).sort((a, b) => by(b) - by(a)) })).filter((c) => c.rounds.length);
   return (
     <section className="page">
       <header className="tools">
+        <input type="search" className="wide" aria-label="Find a round, caliber or gun" placeholder="Round, caliber or gun, e.g. M4A1" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select aria-label="Caliber" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All calibers</option>{all.map((c) => <option key={c.name}>{c.name}</option>)}</select>
         <select aria-label="Least penetration" value={least} onChange={(e) => setLeast(Number(e.target.value))}><option value={0}>Any penetration</option>{[20, 30, 40, 50, 60].map((n) => <option key={n} value={n}>Penetration {n}+</option>)}</select>
         <button aria-pressed={bleed} onClick={() => setBleed(!bleed)}>More bleeding</button>
         <button aria-pressed={mine} title="With your trader levels, finished tasks and flea market access" onClick={() => setMine(!mine)}>I can buy it now</button>
-        <input type="search" placeholder="Find a round" value={query} onChange={(e) => setQuery(e.target.value)} />
       </header>
+      {named.length > 0 && <p className="note">{named.length > 8 ? `Rounds for ${named.length} guns` : `Rounds for ${named.map((g) => g.shortName).join(", ")}`}</p>}
       {!shown.length && <p className="empty">No round matches. Turn off a filter or clear the search.{mine && " Set your trader levels on the Traders page."}</p>}
       {shown.length > 0 && <table className="ammo">
         <thead><tr><th>Round</th>{COLUMNS.map(([name], n) => <th key={name} aria-sort={sort === n ? "descending" : undefined}><button title={`Highest ${name.replace(/,.*/, "").toLowerCase()} first`} onClick={() => setSort(n)}>{name}{sort === n && " ▾"}</button></th>)}<th>Flea market</th><th>Traders</th></tr></thead>
