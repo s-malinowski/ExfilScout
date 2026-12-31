@@ -10,7 +10,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 
 - **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
 - **Guide me**: rings the spots of a task on the map and shows the way and the distance. On Customs the way leads around walls and buildings, up stairs, and past locked rooms and mines, and says which key a door needs. Other maps show a straight line until you switch ways on under Layers.
-- **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. After your first screenshot in the raid the order starts from where you are.
+- **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. Your first screenshot in every raid puts the stops into the best order from where you spawned, also without a plan.
 - **Guides**: steps and pictures for a task from the Escape from Tarkov Wiki, matched to its objectives. They open when you click a task spot, in the plan, on the Tasks page, and over the minimap. A guide is downloaded when you open it or start a plan with its task, and then stays on your computer.
 - **Bring**: before a raid, pick the map and see which markers, items, keys and gear your accepted tasks need there.
 - **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
@@ -52,7 +52,7 @@ The installer is not signed, so Windows SmartScreen may warn about it.
 
 ## Updates
 
-From version 0.4.0 on, ExfilScout updates itself when it starts, but never while the game is running. Every update is signed, and one with a wrong signature is refused. You can turn this off in Settings and use the button there instead. Older versions need one last manual download.
+From version 0.4.0 on, ExfilScout downloads a new version in the background and installs it when you close the app, but never while the game is running. The arrow at the top of the window installs it right away. Every update is signed, and one with a wrong signature is refused. You can turn this off in Settings and use only the arrow. Older versions need one last manual download.
 
 ## Hotkeys
 

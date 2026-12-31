@@ -81,7 +81,7 @@ export function Settings({ refused, update }: { refused: string[]; update: Updat
       <section className="group"><h2>Notifications <Info text={"ExfilScout has to be running. In a raid it waits until the raid is over."} /></h2><div>
       <div className="field"><label><input type="checkbox" checked={boot.settings.alerts !== false} onChange={(e) => void setSetting("alerts", e.target.checked)} /> When a craft or timer ends</label></div>
       </div></section>
-      <section className="group"><h2>Updates <Info text={"ExfilScout asks GitHub for a new version when it starts. It never installs one while the game is running; a button at the top of the window appears instead."} /></h2><div>
+      <section className="group"><h2>Updates <Info text={"ExfilScout asks GitHub for a new version when it starts, downloads it in the background and installs it when you close the app, never while the game is running. The arrow at the top of the window installs it right away."} /></h2><div>
       <div className="field"><label><input type="checkbox" checked={boot.settings.autoUpdate !== false} onChange={(e) => void setSetting("autoUpdate", e.target.checked)} /> Install automatically</label></div>
       <div className="field"><button onClick={() => (setChecked("Checking…"), void guard(update.check()).then((f) => setChecked(f ? `Version ${f.version} is available.` : f === null ? "Up to date." : "")))}>Check now</button><button onClick={() => openUrl("https://github.com/s-malinowski/ExfilScout/releases")}>What is new</button><span role="status">{checked || `Version ${version}`}</span></div>
       </div></section>

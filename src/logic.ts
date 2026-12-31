@@ -84,6 +84,9 @@ export function toll(e: Extract, items: Record<string, Item>): { full: string; s
  */
 export const SWITCHED = new Set(["ZB-1013", "Bunker Hermetic Door", "D-2", "Saferoom Exfil", "Hangar Gate", "Parking Gate", "Medical Block Elevator", "Cargo Elevator", "Main Elevator", "Sewage Conduit"]);
 
+/** Extracts that open only for a PMC and a Scav together. The data tells it by the name alone. */
+export const coop = (e: Extract) => /co-?op/i.test(e.name);
+
 /** Barters that take an item, the ones this profile can make first. */
 export function bartersWith(a: Access, id: string): { barter: Barter; count: number; open: boolean }[] {
   return a.game.barters.flatMap((barter) => {

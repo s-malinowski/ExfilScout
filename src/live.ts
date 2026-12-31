@@ -6,9 +6,9 @@ import { advise } from "./advice";
 import { distance, type Vec } from "./geo";
 import { about, useGuide } from "./guides";
 import { DEFAULTS, goalOf, useMarks, type Card, type MapPrefs, type Overlay, type Shown, type Snap } from "./MapView";
-import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, damage, fleaPrice, needs, toll, trend } from "./logic";
+import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, coop, damage, fleaPrice, needs, toll, trend } from "./logic";
 import { matchGrid, matchItem, type Word } from "./match";
-import { outline, type Plan } from "./raid";
+import { outline, renew, type Plan } from "./raid";
 import { judge, type Stash } from "./stash";
 import { useStore } from "./state";
 import { rub } from "./ui";
@@ -83,16 +83,25 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
   const nav = useMemo(() => navOf(settings, map), [settings, map]);
   const owned = useMemo(() => Object.keys(docs.owned ?? {}).filter((k) => docs.owned![k] > 0), [docs.owned]);
   const route = useRoute(map, nav, position, target, owned, (i) => game?.items[i]?.name, setProblem);
-  // A plan made before the raid does not know where it starts. The first position settles the order.
+  // Where a raid starts is known only from its first position, so that settles the order.
   const plan = docs.plan as Plan | undefined;
+  const settled = useRef(false), here = useRef(position);
+  here.current = position;
+  // Ordering takes seconds, so only the start and end of a raid count here: a new screenshot must not begin it again.
+  const placed = !!position;
   useEffect(() => {
-    if (!position || !target[0]?.open || !game || !map || plan?.map !== map.id) return;
+    const position = here.current;
+    if (!position) return void (settled.current = false);
+    if (!game || !map) return;
+    if (target.length && !target[0].step) settled.current = true;
+    const all = outline(game, status, docs, map, plan?.map === map.id ? plan : { map: map.id, skip: [], exit: "", packed: [] });
+    const goals = renew(all.goals, target, !settled.current);
+    if (!goals || !all.exits.length) return;
     let live = true;
-    const all = outline(game, status, docs, map, plan), names = new Set(target.map((t) => t.objective));
     const out = all.exits.map((e) => ({ ...e.position, label: e.name }));
-    void guard(arrange(map, nav, all.goals.filter((g) => names.has(g.objective)), out, owned, position).then((r) => live && setTarget(r.targets)));
+    void guard(arrange(map, nav, goals, out, owned, position).then((r) => live && ((settled.current = true), setTarget(r.targets))));
     return () => void (live = false);
-  }, [position, target, game, map, plan, status, docs, nav, owned, guard, setTarget]);
+  }, [placed, target, game, map, plan, status, docs, nav, owned, guard, setTarget]);
 
   const [page, setPage] = useState<number>();
   const goal = goalOf({ position, target, route }), task = goal?.task ? game?.tasks[goal.task] : undefined;
@@ -155,7 +164,8 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
     if (a === "zoomIn" || a === "zoomOut") setZoom((z) => z + (a === "zoomIn" ? 0.5 : -0.5));
     if (a === "extract" && position && map) {
       const shown = map.extracts.filter((e) => prefs.on.includes(e.faction));
-      const near = [...shown].sort((x, y) => distance(position, x.position) - distance(position, y.position));
+      // Hardly anyone gets out through a co-op extract, so those come last.
+      const near = [...shown].sort((x, y) => Number(coop(x)) - Number(coop(y)) || distance(position, x.position) - distance(position, y.position));
       const next = near[step.current++ % near.length];
       const cost = next && toll(next, game!.items);
       if (next) setTarget([{ ...next.position, label: cost ? `${next.name}, ${cost.full}` : next.name }]);

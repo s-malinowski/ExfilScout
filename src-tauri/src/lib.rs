@@ -190,6 +190,9 @@ fn notify(app: AppHandle, title: String, body: String) -> Res<()> {
     show().map_err(err)
 }
 
+/// A version downloaded in the background, installed when the app closes.
+type Ready = Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>;
+
 /// The published version newer than this one. Its signature is checked before it is installed.
 async fn newer(app: &AppHandle) -> Res<Option<tauri_plugin_updater::Update>> {
     let handle = app.clone();
@@ -204,18 +207,53 @@ async fn newer(app: &AppHandle) -> Res<Option<tauri_plugin_updater::Update>> {
     from.build().map_err(err)?.check().await.map_err(err)
 }
 
-#[tauri::command]
-async fn check_update(app: AppHandle) -> Res<Option<Value>> {
+fn playing() -> bool {
     use ::windows::{core::{w, PCWSTR}, Win32::UI::WindowsAndMessaging::FindWindowW};
-    let playing = unsafe { FindWindowW(PCWSTR::null(), w!("EscapeFromTarkov")) }.is_ok();
-    Ok(newer(&app).await?.map(|u| json!({ "version": u.version, "playing": playing })))
+    unsafe { FindWindowW(PCWSTR::null(), w!("EscapeFromTarkov")) }.is_ok()
 }
 
-/// Downloads and starts the installer, which closes this app and opens the new version.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Res<Option<Value>> {
+    Ok(newer(&app).await?.map(|u| json!({ "version": u.version, "playing": playing() })))
+}
+
+/// Downloads the new version, for `install_on_close`.
+#[tauri::command]
+async fn prepare_update(app: AppHandle) -> Res<()> {
+    let Some(update) = newer(&app).await? else { return Ok(()) };
+    if app.state::<Ready>().lock().unwrap().as_ref().is_some_and(|r| r.0.version == update.version) {
+        return Ok(());
+    }
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(err)?;
+    *app.state::<Ready>().lock().unwrap() = Some((update, bytes));
+    Ok(())
+}
+
+/// Ends the app when it works. A failure is left for the next start, which downloads again.
+fn install_on_close(app: &AppHandle) {
+    let wanted = with(&app.state::<Mutex<Store>>(), |s| s.settings()).is_ok_and(|s| s.get("autoUpdate") != Some(&Value::Bool(false)));
+    if !wanted || playing() {
+        return;
+    }
+    let ready = app.state::<Ready>().lock().unwrap().take();
+    if let Some((update, bytes)) = ready {
+        let _ = update.restart_after_install(false).install(bytes);
+    }
+}
+
+/// Starts the installer, which closes this app and opens the new version.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Res<()> {
-    let update = newer(&app).await?.ok_or("This is already the newest version")?;
-    update.download_and_install(|_, _| {}, || {}).await.map_err(err)
+    let ready = app.state::<Ready>().lock().unwrap().take();
+    let (update, bytes) = match ready {
+        Some(r) => r,
+        None => {
+            let update = newer(&app).await?.ok_or("This is already the newest version")?;
+            let bytes = update.download(|_, _| {}, || {}).await.map_err(err)?;
+            (update, bytes)
+        }
+    };
+    update.install(bytes).map_err(err)
 }
 
 fn follow(app: AppHandle) {
@@ -291,6 +329,7 @@ pub fn run() {
             app.manage(Mutex::new(Store::open(&dir.join("exfilscout.db"))?));
             app.manage(Arc::new(net::Live::default()));
             app.manage(Mutex::new(watch::Now::default()));
+            app.manage(Ready::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || follow(handle));
             let handle = app.handle().clone();
@@ -301,12 +340,13 @@ pub fn run() {
             // Overlays must not keep the app alive once the main window is gone.
             if w.label() == "main" && matches!(e, tauri::WindowEvent::CloseRequested { .. }) {
                 windows::remember_all(w.app_handle());
+                install_on_close(w.app_handle());
                 w.app_handle().exit(0);
             }
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
-            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png, notify, check_update, install_update,
+            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png, notify, check_update, prepare_update, install_update,
             windows::toggle_window, windows::show_item, windows::show_marks, windows::marks_state, windows::lock_windows, windows::set_hotkeys
         ])
         .run(context)

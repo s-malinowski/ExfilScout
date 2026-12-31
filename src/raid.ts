@@ -1,6 +1,6 @@
 import type { Extract, Game, GameMap, Task } from "./data";
 import type { Vec } from "./geo";
-import { bestTrader, fleaPrice, nextTasks, open, packing, placesOf, sameFaction, SWITCHED, taskMaps, type Docs, type Pack, type Status } from "./logic.ts";
+import { bestTrader, coop, fleaPrice, nextTasks, open, packing, placesOf, sameFaction, SWITCHED, taskMaps, type Docs, type Pack, type Status } from "./logic.ts";
 
 /** One objective with a place on the map. Several places mean that any of them may be the right one. */
 export type Stop = { task: string; objective: string; label: string; text: string; at: Vec[] };
@@ -15,9 +15,11 @@ export function stops(t: Task, map: string, docs: Docs): Stop[] {
   });
 }
 
-/** Ways out for a PMC. The ones that cost something or need a switch are left out unless they are asked for by name. */
+/** Ways out for a PMC. The ones that cost something, need a switch or a friendly Scav are left out unless they are asked for by name. */
 export const exits = (map: GameMap): Extract[] => map.extracts.filter((e) => ["pmc", "shared"].includes(e.faction));
-export const easy = (e: Extract) => !e.transferItem && !SWITCHED.has(e.name);
+/** Stands in a plan for a way out when any that takes no help will do, also one that has to be paid. */
+export const PAID = "paid";
+export const easy = (e: Extract, paid = false) => (paid || !e.transferItem) && !SWITCHED.has(e.name) && !coop(e);
 
 /** Objectives for a map that have no place on it, such as eliminations. */
 export const anywhere = (t: Task, map: string, docs: Docs) => t.objectives.filter((o) => !o.optional && open(o, docs) && o.maps?.includes(map) && !placesOf(o, map).length);
@@ -72,9 +74,16 @@ export function outline(game: Game, status: Record<string, Status>, docs: Docs, 
   const tasks = Object.values(game.tasks).filter((t) => status[t.id] === "active" && !plan.skip.includes(t.id) && !docs.hiddenTasks?.includes(t.id) && sameFaction(t, docs));
   // Tasks that can be finished here come first, so they are the last to fall out when there are too many stops.
   const all = tasks.sort((a, b) => Number(closes(b, map.id, docs)) - Number(closes(a, map.id, docs))).flatMap((t) => stops(t, map.id, docs));
-  const ways = exits(map), exit = ways.find((e) => e.name === plan.exit), free = ways.filter(easy);
+  const ways = exits(map), exit = ways.find((e) => e.name === plan.exit), free = ways.filter((e) => easy(e, plan.exit === PAID));
   return { tasks, goals: all.slice(0, MOST), over: all.slice(MOST), rest: tasks.flatMap((t) => anywhere(t, map.id, docs).map((o) => ({ task: t, text: o.description }))), exit, exits: exit ? [exit] : free.length ? free : ways };
 }
+
+/**
+ * The stops to put in order again from where the player stands. A plan made before the raid keeps
+ * its stops, else the first position of a raid takes them all. A spot picked by hand stays.
+ */
+export const renew = (goals: Stop[], target: { objective?: string; step?: number; open?: boolean }[], first: boolean): Stop[] | undefined =>
+  target[0]?.open ? goals.filter((g) => target.some((t) => t.objective === g.objective)) : first && goals.length && (!target.length || target[0].step) ? goals : undefined;
 
 /** What to take for the chosen tasks, plus what the way in and the way out ask for. */
 export function kit(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, tasks: string[], exit?: Extract): Pack {

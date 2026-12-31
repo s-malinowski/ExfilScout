@@ -21,7 +21,7 @@ import { useStore } from "./state";
 import { Traders } from "./Traders";
 import { useUpdate } from "./update";
 import { report } from "./report";
-import { Copy, Face, Icon, Info, Safe } from "./ui";
+import { Copy, Face, Glyph, Icon, Info, Safe } from "./ui";
 import type { Objective, Task } from "./data";
 import type { Nav } from "./way";
 import { Ways } from "./Ways";
@@ -174,7 +174,7 @@ export function App() {
         <svg className="logo" viewBox="190 180 650 650" aria-hidden="true"><path d="M470 262H322a60 60 0 0 0-60 60v380a60 60 0 0 0 60 60h380a60 60 0 0 0 60-60V554" /><path d="M478 546 772 252M600 252h172v172" /></svg><h1>ExfilScout</h1>
         {Object.entries(PAGES).map(([k, v]) => <button key={k} aria-current={page === k ? "page" : undefined} onClick={() => setPage(k as Page)}>{v}</button>)}
         <div className="right">
-          {update.version && <button className="main" disabled={update.installing} title="ExfilScout closes, installs the new version and opens again" onClick={() => void update.install(update.version!)}>{update.installing ? "Updating…" : `Update to ${update.version}`}</button>}
+          {update.version && <button className="new" disabled={update.installing} aria-label={`Update to ${update.version}`} title={`Version ${update.version}${boot?.settings.autoUpdate === false ? "" : " installs when you close ExfilScout"}. Click to restart into it now`} onClick={() => void update.install()}><Glyph n="update" /></button>}
           <GameStatus onSettings={() => setPage("settings")} />
           <button className="pin-top" aria-pressed={top} title="Keep ExfilScout above other windows" onClick={() => (setTop(!top), void getCurrentWindow().setAlwaysOnTop(!top))}>On top</button>
           <select aria-label="Profile" value={profile?.id ?? ""} onChange={(e) => void setSetting("profile", Number(e.target.value))}>{boot?.profiles.map((p) => <option key={p.id} value={p.id}>{p.name === MODE_NAMES[p.mode] ? p.name : `${p.name} (${MODE_NAMES[p.mode]})`}</option>)}</select>

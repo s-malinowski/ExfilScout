@@ -4,7 +4,7 @@ import { GuideView } from "./Guide";
 import { guides, titleOf } from "./guides";
 import { toll } from "./logic";
 import type { Target } from "./MapView";
-import { exits, kit, MOST, outline, rankMaps, type Plan } from "./raid";
+import { exits, kit, MOST, outline, PAID, rankMaps, type Plan } from "./raid";
 import { useStore } from "./state";
 import { Face, Icon, Info } from "./ui";
 import { arrange, navOf } from "./way";
@@ -34,7 +34,8 @@ export function Raids({ onMap }: { onMap: () => void }) {
   if (!game) return null;
   if (!map || !all) return <section className="page"><p className="empty">No active tasks. Import your logs in Settings.</p></section>;
   const flip = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
-  const pack = kit(game, status, docs, map, all.tasks.map((t) => t.id), all.exit);
+  const ways = exits(map), last = route?.targets[route.targets.length - 1], exit = ways.find((e) => last && e.name === last.label && distance(e.position, last) < 1);
+  const pack = kit(game, status, docs, map, all.tasks.map((t) => t.id), all.exit ?? exit);
   const name = (ids: string[]) => `${game.items[ids[0]]?.name ?? "Unknown item"}${ids.length > 1 ? ` or ${ids.length - 1} other${ids.length > 2 ? "s" : ""}` : ""}`;
   const things = [
     ...pack.items.map((i) => ({ id: i.item.join(), item: i.item[0], text: `${i.count.toLocaleString("en-GB")} × ${name(i.item)}`, why: i.tasks.join(", ") })),
@@ -42,7 +43,6 @@ export function Raids({ onMap }: { onMap: () => void }) {
     ...pack.gear.map((g) => ({ id: g.text, item: undefined, text: g.text, why: g.task })),
   ];
   const packed = things.filter((t) => plan.packed.includes(t.id)).length, total = route?.legs.reduce((a, b) => a + b, 0) ?? 0;
-  const ways = exits(map), last = route?.targets[route.targets.length - 1], exit = ways.find((e) => last && e.name === last.label && distance(e.position, last) < 1);
   const go = () => {
     setDoc("plan", plan);
     setMap(map.normalizedName);
@@ -66,7 +66,7 @@ export function Raids({ onMap }: { onMap: () => void }) {
         <ul className="uses">{choice.ready.map((t) => <li key={t.id}><label><input type="checkbox" checked={!plan.skip.includes(t.id)} onChange={() => save({ skip: flip(plan.skip, t.id) })} /><Face trader={game.traders[t.trader]} size={24} />{t.name}</label></li>)}</ul>
         {choice.accept.length > 0 && <p>Accept first: {choice.accept.map((t) => `${t.name} (${game.traders[t.trader]?.name})`).join(", ")}</p>}
         <h4>Way out <Info text="The app cannot know which extracts you get. Check them at the start of the raid." /></h4>
-        <select aria-label="Way out" value={plan.exit} onChange={(e) => save({ exit: e.target.value })}><option value="">Nearest free one</option>{[...new Set(ways.map((e) => e.name))].map((n) => { const cost = toll(ways.find((e) => e.name === n)!, game.items); return <option key={n} value={n}>{n}{cost ? `, ${cost.full}` : ""}</option>; })}</select>
+        <select aria-label="Way out" value={plan.exit} onChange={(e) => save({ exit: e.target.value })}><option value="">Nearest free one</option><option value={PAID}>Nearest, paid too</option>{[...new Set(ways.map((e) => e.name))].map((n) => { const cost = toll(ways.find((e) => e.name === n)!, game.items); return <option key={n} value={n}>{n}{cost ? `, ${cost.full}` : ""}</option>; })}</select>
         <h4>Order{route && <small title={`${route.onFoot ? "On foot" : "In straight lines"}, ${start ? "from where you are" : "from the first stop"}`}> {Math.round(total).toLocaleString("en-GB")} m{!route.onFoot && " straight"}</small>}</h4>
         {route?.problem && <p className="note" title={route.problem}>The map did not load, distances are straight.</p>}
         {!ways.length ? <p className="empty">No known extracts.</p> : !route ? <p className="empty">Planning…</p> : <ol className="steps">{route.targets.map((t, i) => {

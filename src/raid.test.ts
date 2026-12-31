@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exits, kit, order, rankMaps, stops } from "./raid.ts";
+import { exits, kit, order, outline, PAID, rankMaps, renew, stops } from "./raid.ts";
 
 const p = (x: number, z = 0) => ({ x, y: 0, z });
 const spot = (id: string, map: string, x: number, more: object = {}) => ({ id, type: "visit", description: id, optional: false, maps: [map], zones: [{ id, map, position: p(x) }], ...more });
@@ -50,6 +50,24 @@ test("the order is as short as trying every order finds", () => {
     }
   }
   assert.deepEqual(order([[1, 2]], [[0, 5, 3], [5, 0, 1], [3, 1, 0]], 0), [2], "with no stops it is the nearest way out");
+});
+
+test("co-op and paid extracts are a way out only when asked for", () => {
+  const m = map("woods", { extracts: [{ id: "b", name: "Friendship Bridge (Co-Op)", faction: "shared" }, { id: "o", name: "Outskirts", faction: "pmc" }, { id: "v", name: "V-Ex", faction: "pmc", transferItem: { item: "rub", count: 5000 } }] }) as any;
+  const out = (exit: string) => outline(game([], []), {}, {}, m, { map: "woods", skip: [], exit, packed: [] }).exits.map((e) => e.name);
+  assert.deepEqual(out(""), ["Outskirts"]);
+  assert.deepEqual(out(PAID), ["Outskirts", "V-Ex"], "paid ones count when asked for");
+  assert.deepEqual(out("Friendship Bridge (Co-Op)"), ["Friendship Bridge (Co-Op)"]);
+});
+
+test("the first position of a raid orders the stops again, but keeps what was chosen", () => {
+  const goals = ["a", "b"].map((objective) => ({ objective })) as any, names = (t: object[], first: boolean) => renew(goals, t, first)?.map((g) => g.objective);
+  assert.deepEqual(names([], true), ["a", "b"], "nothing planned");
+  assert.deepEqual(names([{ objective: "b", step: 2 }], true), ["a", "b"], "left over from the last raid");
+  assert.deepEqual(names([{ objective: "b", step: 1, open: true }], true), ["b"], "planned before the raid");
+  assert.equal(names([{ objective: "b" }], true), undefined, "picked by hand");
+  assert.equal(names([], false), undefined, "cleared during the raid");
+  assert.equal(renew([], [], true), undefined, "no tasks here");
 });
 
 test("only open objectives with a place become stops", () => {
