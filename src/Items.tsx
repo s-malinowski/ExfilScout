@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Item } from "./data";
-import { ammoOf, bartersWith, bestTrader, damage, fleaPrice, needs, trend, type Need } from "./logic";
+import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, damage, fleaPrice, needs, trend, type Need } from "./logic";
 import { openUrl } from "./open";
 import { useStore } from "./state";
 import { Counter, Icon, rub, Tabs } from "./ui";
@@ -20,7 +20,7 @@ export function ItemCard({ item }: { item: Item }) {
         <dt>Flea market</dt><dd>{fleaPrice(item) ? rub(fleaPrice(item)) : "no offers"} <small>{trend(item)}</small></dd>
         <dt>Best trader</dt><dd>{sell ? `${game.traders[sell.trader]?.name}, ${rub(sell.priceRUB)}` : "not bought by traders"}</dd>
         <dt>Per slot</dt><dd>{rub(Math.max(fleaPrice(item), sell?.priceRUB ?? 0) / (item.width * item.height))}</dd>
-        {round && <><dt>Penetration, damage</dt><dd>{round.properties!.penetrationPower}, {damage(round)}</dd></>}
+        {round && <><dt>Penetration, damage</dt><dd>{round.properties!.penetrationPower}, {damage(round)}</dd>{bleeding(round) && <><dt>Light, heavy bleed</dt><dd>{bleeds(round).join(", ")}</dd></>}</>}
       </dl>
       <h4>{mine.length ? "You need this" : "Nothing needs this any more"}</h4>
       <ul className="uses">{mine.sort((a, b) => Number(b.active) - Number(a.active)).map((n) => (

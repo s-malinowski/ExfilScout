@@ -13,8 +13,8 @@ Made in spare time. Game patches can break parts of it until they are updated.
 - **Bring**: before a raid, pick the map and see which markers, items, keys and gear your accepted tasks need there.
 - **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
 - **Tasks**: reads accepted, finished and failed tasks from the game logs. Regular, PvE and seasonal characters are kept apart.
-- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration and damage.
-- **Ammo**: every round by caliber, with penetration, damage and where to buy it.
+- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration, damage and bleeding.
+- **Ammo**: every round by caliber, with penetration, damage, bleeding and where to buy it. Filter by penetration, bleeding or what you can buy now, and click a column to sort.
 - **Notifications**: Windows tells you when a craft or a timer ends, but never during a raid.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
 

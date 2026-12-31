@@ -156,6 +156,11 @@ export function ammoOf(items: Record<string, Item>, i: Item): Item | undefined {
 }
 export const damage = (i: Item) => `${(i.properties?.projectileCount ?? 1) > 1 ? `${i.properties!.projectileCount} × ` : ""}${i.properties?.damage}`;
 
+const extra = (n = 0) => `${n > 0 ? "+" : ""}${Math.round(n * 100)}%`;
+/** Added chance to cause a light and a heavy bleed. */
+export const bleeds = (i: Item) => [extra(i.properties?.lightBleedModifier), extra(i.properties?.heavyBleedModifier)] as const;
+export const bleeding = (i: Item) => (i.properties?.lightBleedModifier ?? 0) > 0 || (i.properties?.heavyBleedModifier ?? 0) > 0;
+
 /** Rounds by caliber, best penetration first. A caliber is named by the words its rounds share. */
 export function calibers(items: Record<string, Item>): { name: string; rounds: Item[] }[] {
   const rounds = Object.values(items).filter((i) => !i.types.includes("ammoBox") && ammoOf(items, i));
@@ -191,6 +196,12 @@ type Access = { game: Game; docs: Docs; status: Record<string, Status> };
 const unlocked = ({ docs, status }: Access, o: Pick<Offer, "trader" | "minTraderLevel" | "taskUnlock">) =>
   (docs.traders?.[o.trader] ?? 1) >= (o.minTraderLevel ?? 1) && (!o.taskUnlock || status[o.taskUnlock] === "complete");
 const onFlea = (a: Access, i: Item) => (a.docs.level ?? 1) >= a.game.flea.minPlayerLevel && !i.types.includes("noFlea") && fleaPrice(i) > 0;
+
+/** Trader offers this profile can use first, then by price, and whether the item can be bought at all right now. */
+export function buying(a: Access, i: Item): { offer?: Offer; now: boolean } {
+  const offers = i.buyFromTrader.map((o) => ({ o, open: unlocked(a, o) })).sort((x, y) => Number(y.open) - Number(x.open) || x.o.priceRUB - y.o.priceRUB);
+  return { offer: offers[0]?.o, now: !!offers[0]?.open || onFlea(a, i) };
+}
 
 /** Cheapest way to get one item with the trader levels and tasks this profile has. */
 export function cheapest(a: Access, id: string, barters: Map<string, Barter[]>, depth = 1): Source {

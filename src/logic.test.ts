@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
 import { addSeason, SEASON } from "./season.ts";
-import { ammoOf, bartersWith, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
+import { ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -107,6 +107,12 @@ test("rounds are grouped by caliber and packs show the round inside", () => {
   assert.deepEqual(calibers(items).map((c) => [c.name, c.rounds.map((r) => r.id)]), [["5.56x45mm", ["b", "a"]], ["12/70", ["c"]]]);
   assert.equal(ammoOf(items, items.box)?.id, "a");
   assert.equal(damage(items.c), "8 × 50");
+  const hp = round("hp", "HP", "C", 9, { lightBleedModifier: 0.15, heavyBleedModifier: 0 }) as any;
+  assert.deepEqual(bleeds(hp), ["+15%", "0%"]);
+  assert.ok(bleeding(hp) && !bleeding(items.a));
+  const shop = { ...hp, types: ["ammo", "noFlea"], buyFromTrader: [{ trader: "t", minTraderLevel: 3, priceRUB: 5 }, { trader: "t", minTraderLevel: 2, priceRUB: 9 }] };
+  const as = (level: number) => buying({ game: { flea: { minPlayerLevel: 15 } }, docs: { traders: { t: level } }, status: {} } as any, shop);
+  assert.deepEqual([as(1).now, as(2).now, as(2).offer?.priceRUB, as(3).offer?.priceRUB], [false, true, 9, 5]);
 });
 
 test("an ended craft is announced once and forgotten when it is collected", () => {
