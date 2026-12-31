@@ -77,6 +77,12 @@ export function toll(e: Extract, items: Record<string, Item>): { full: string; s
   return t.count > 1 ? { full: `needs ${t.count} × ${item.name}`, short: `${t.count} ${item.shortName}` } : { full: `needs ${item.name}`, short: "needs an item" };
 }
 
+/**
+ * Extracts that stay shut until someone turns a switch on. The data cannot tell: it lists every
+ * linked switch of a map under all of its extracts, so all 29 on Customs seemed to need one.
+ */
+export const SWITCHED = new Set(["ZB-1013", "Bunker Hermetic Door", "D-2", "Saferoom Exfil", "Hangar Gate", "Parking Gate", "Medical Block Elevator", "Cargo Elevator", "Main Elevator", "Sewage Conduit"]);
+
 /** Barters that take an item, the ones this profile can make first. */
 export function bartersWith(a: Access, id: string): { barter: Barter; count: number; open: boolean }[] {
   return a.game.barters.flatMap((barter) => {
@@ -116,6 +122,57 @@ export function needs(game: Game, status: Record<string, Status>, docs: Docs): N
   }
   return out;
 }
+
+export type Pack = { items: { item: string[]; count: number; tasks: string[] }[]; keys: { item: string[]; tasks: string[] }[]; gear: { text: string; task: string }[] };
+
+/** What to take into a raid on a map for the accepted tasks: things to leave there, keys, and what to wear or shoot with. */
+export function packing(tasks: Record<string, Task>, status: Record<string, Status>, docs: Docs, map: string): Pack {
+  const out: Pack = { items: [], keys: [], gear: [] };
+  for (const t of Object.values(tasks)) {
+    if (status[t.id] !== "active" || docs.hiddenTasks?.includes(t.id)) continue;
+    for (const o of t.objectives) {
+      const left = (o.count ?? 1) - (docs.counts?.[o.id] ?? 0);
+      if (left <= 0 || (o.maps?.length && !o.maps.includes(map))) continue;
+      const item = o.type === "plantItem" ? (o.items ?? []) : o.type === "mark" && o.markerItem ? [o.markerItem] : o.type === "useItem" ? (o.useAny ?? []) : [];
+      const same = out.items.find((i) => String(i.item) === String(item));
+      if (same) same.count += left, same.tasks.includes(t.name) || same.tasks.push(t.name);
+      else if (item.length) out.items.push({ item, count: left, tasks: [t.name] });
+      for (const k of o.requiredKeys ?? []) {
+        const had = out.keys.find((x) => String(x.item) === String(k));
+        if (!had) out.keys.push({ item: k, tasks: [t.name] });
+        else if (!had.tasks.includes(t.name)) had.tasks.push(t.name);
+      }
+      // The lists do not say whether all of it or any one of it counts, so the task's own words are shown.
+      if ((o.type === "plantItem" && !item.length) || o.usingWeapon?.length || o.usingWeaponMods?.length || o.wearing?.length || o.notWearing?.length) out.gear.push({ text: o.description, task: t.name });
+    }
+  }
+  return out;
+}
+
+/** The round itself, or the one inside an ammo pack. */
+export function ammoOf(items: Record<string, Item>, i: Item): Item | undefined {
+  const round = i.types.includes("ammoBox") ? items[i.containsItems?.[0]?.item ?? ""] : i;
+  return round?.properties?.caliber && round.properties.penetrationPower && round.properties.ammoType !== "grenade" ? round : undefined;
+}
+export const damage = (i: Item) => `${(i.properties?.projectileCount ?? 1) > 1 ? `${i.properties!.projectileCount} × ` : ""}${i.properties?.damage}`;
+
+/** Rounds by caliber, best penetration first. A caliber is named by the words its rounds share. */
+export function calibers(items: Record<string, Item>): { name: string; rounds: Item[] }[] {
+  const rounds = Object.values(items).filter((i) => !i.types.includes("ammoBox") && ammoOf(items, i));
+  return [...Map.groupBy(rounds, (i) => i.properties!.caliber!).values()].map((g) => {
+    const words = g.map((i) => i.name.split(" "));
+    const n = g.length === 1 ? 1 : words[0].findIndex((w, k) => k === words[0].length - 1 || words.some((x) => x[k] !== w));
+    return { name: words[0].slice(0, Math.max(1, n)).join(" "), rounds: g.sort((a, b) => b.properties!.penetrationPower! - a.properties!.penetrationPower!) };
+  }).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+}
+
+/** Everything that has ended by now, and which of it was not announced yet. */
+export function finished<T extends { id: string; end: number }>(all: T[], told: string[], now: number): { fresh: T[]; done: string[] } {
+  const over = all.filter((x) => x.end <= now);
+  return { fresh: over.filter((x) => !told.includes(x.id)), done: over.map((x) => x.id) };
+}
+
+export const trend = (i: Item) => (i.changeLast48hPercent ? `${i.changeLast48hPercent > 0 ? "+" : ""}${Math.round(i.changeLast48hPercent)}% in 48 h` : "");
 
 export const fleaPrice = (i?: Item) => i?.avg24hPrice || i?.lastLowPrice || 0;
 

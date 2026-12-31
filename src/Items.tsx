@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Item } from "./data";
-import { bartersWith, bestTrader, fleaPrice, needs, type Need } from "./logic";
+import { ammoOf, bartersWith, bestTrader, damage, fleaPrice, needs, trend, type Need } from "./logic";
 import { openUrl } from "./open";
 import { useStore } from "./state";
 import { Counter, Icon, rub, Tabs } from "./ui";
@@ -10,15 +10,17 @@ export function ItemCard({ item }: { item: Item }) {
   const mine = useMemo(() => (game ? needs(game, status, docs).filter((n) => n.item.includes(item.id)) : []), [game, status, docs, item]);
   if (!game) return null;
   const sell = bestTrader(item);
+  const round = ammoOf(game.items, item);
   const where = (n: Need) => (n.source === "quest" ? game.tasks[n.id].name : `${game.stations[n.id].name}, level ${n.key.split(":")[1]}`);
   const barters = bartersWith({ game, docs, status }, item.id).map((b) => b.barter);
   return (
     <article className="card">
       <header><Icon item={item} size={56} /><div><h2>{item.name}</h2><small>{item.width}×{item.height}</small></div></header>
       <dl>
-        <dt>Flea market</dt><dd>{fleaPrice(item) ? rub(fleaPrice(item)) : "no offers"} {item.changeLast48hPercent != null && <small>{item.changeLast48hPercent > 0 ? "+" : ""}{item.changeLast48hPercent}% / 48 h</small>}</dd>
+        <dt>Flea market</dt><dd>{fleaPrice(item) ? rub(fleaPrice(item)) : "no offers"} <small>{trend(item)}</small></dd>
         <dt>Best trader</dt><dd>{sell ? `${game.traders[sell.trader]?.name}, ${rub(sell.priceRUB)}` : "not bought by traders"}</dd>
         <dt>Per slot</dt><dd>{rub(Math.max(fleaPrice(item), sell?.priceRUB ?? 0) / (item.width * item.height))}</dd>
+        {round && <><dt>Penetration, damage</dt><dd>{round.properties!.penetrationPower}, {damage(round)}</dd></>}
       </dl>
       <h4>{mine.length ? "You need this" : "Nothing needs this any more"}</h4>
       <ul className="uses">{mine.sort((a, b) => Number(b.active) - Number(a.active)).map((n) => (

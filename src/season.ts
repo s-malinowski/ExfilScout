@@ -9,7 +9,7 @@ type Spot = { map: string; at?: [number, number, number]; count?: number; text: 
 const task = (id: string, name: string, page: string, spots: Spot[], before: string[] = []): Task => ({
   id, name, trader: "5935c25fb3acc3127c3d8cd9", wikiLink: `https://escapefromtarkov.fandom.com/wiki/${page}`, minPlayerLevel: 1, experience: 0, factionName: "Any", kappaRequired: false, lightkeeperRequired: false,
   taskRequirements: before.map((t) => ({ task: t, status: ["complete"] })), neededKeys: [], finishRewards: { items: [], traderStanding: [], offerUnlock: [], craftUnlock: [] },
-  objectives: spots.map((s, i) => ({ id: `${id}-${i}`, type: "visit", description: s.text, optional: false, count: s.count ?? 1, maps: s.map ? [s.map] : [], zones: s.at ? [{ id: `${id}-${i}`, map: s.map, position: { x: s.at[0], y: s.at[1], z: s.at[2] } }] : [] })),
+  objectives: spots.map((s, i) => ({ id: `${id}-${i}`, type: s.text.startsWith("Stash") ? "plantItem" : "visit", description: s.text, optional: false, count: s.count ?? 1, maps: s.map ? [s.map] : [], zones: s.at ? [{ id: `${id}-${i}`, map: s.map, position: { x: s.at[0], y: s.at[1], z: s.at[2] } }] : [] })),
 });
 
 const PEACE = "6b13e179f59dfc4a9f698e8d";

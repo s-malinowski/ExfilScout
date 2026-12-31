@@ -7,6 +7,8 @@ export type Zone = { id: string; map: string; position: Vec; outline?: Vec[]; to
 export type Objective = {
   id: string; type: string; description: string; optional: boolean; count?: number | null; items?: string[]; item?: string; markerItem?: string;
   questItem?: string; foundInRaid?: boolean; zones?: Zone[]; maps?: string[]; possibleLocations?: { map: string; positions: Vec[] }[]; exitName?: string;
+  /** Every group has to be met, by any one of its keys. */
+  requiredKeys?: string[][]; useAny?: string[]; usingWeapon?: unknown[]; usingWeaponMods?: unknown[]; wearing?: unknown[]; notWearing?: unknown[];
 };
 export type Stack = { item: string; count: number; attributes?: Record<string, unknown> };
 export type Rewards = { items: Stack[]; traderStanding: { trader: string; standing: number }[]; offerUnlock: unknown[]; craftUnlock: unknown[] };
@@ -20,7 +22,8 @@ export type Offer = { trader: string; price: number; priceRUB: number; minTrader
 export type Item = {
   id: string; name: string; shortName: string; iconLink: string; gridImageLink: string; basePrice: number; width: number; height: number; types: string[];
   lastLowPrice: number | null; avg24hPrice: number | null; changeLast48hPercent: number | null; wikiLink?: string;
-  buyFromTrader: Offer[]; sellToTrader: Offer[];
+  buyFromTrader: Offer[]; sellToTrader: Offer[]; containsItems?: Stack[] | null;
+  properties?: { caliber?: string; ammoType?: string; damage?: number; penetrationPower?: number; armorDamage?: number; projectileCount?: number; initialSpeed?: number } | null;
 };
 export type Extract = { id: string; name: string; faction: string; position: Vec; outline?: Vec[]; switches?: string[]; transferItem?: Stack | null; [k: string]: unknown };
 export type GameMap = {
@@ -87,6 +90,8 @@ export async function loadGame(mode: Mode, force = false): Promise<Game> {
   ]);
   fillSides(Object.values(maps.maps));
   for (const id in tasks.tasks) if (tasks.tasks[id].gameMode && !tasks.tasks[id].gameMode.includes(mode)) delete tasks.tasks[id];
+  // The data leaves this list out for a few tasks.
+  for (const t of Object.values<Task>(tasks.tasks)) t.neededKeys ??= [];
   if (mode === "pvp-season") addSeason(tasks.tasks);
   return {
     tasks: tasks.tasks, questItems: tasks.questItems, items: items.items, flea: items.fleaMarket, maps: maps.maps,

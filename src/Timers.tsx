@@ -5,7 +5,7 @@ import { rub, span } from "./ui";
 
 type Farm = { cards: number; since: number };
 type Water = { filter: number; since: number };
-type Timer = { id: string; name: string; end: number };
+export type Timer = { id: string; name: string; end: number };
 const byName = <T extends { normalizedName: string }>(all: Record<string, T>, name: string) => Object.values(all).find((x) => x.normalizedName === name);
 
 /** Seconds per coin. Every extra graphics card adds the same share of the first card's speed. */

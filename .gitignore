@@ -5,3 +5,4 @@ src-tauri/gen/
 *.db
 *.db-*
 .env*
+dist-sign.json

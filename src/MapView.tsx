@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameMap } from "./data";
 import { at, box, crs, distance, floorOf, mapFor, type MapDef, type Vec } from "./geo";
-import { toll } from "./logic";
+import { SWITCHED, toll } from "./logic";
 import { useStore, type Position } from "./state";
 
 export type MapPrefs = { on: string[]; containers: string[]; loot: string[]; size: number };
@@ -47,7 +47,7 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
     for (const e of map.extracts) {
       if (!on.has(e.faction)) continue;
       const cost = toll(e, game.items);
-      const more = [cost?.full, e.switches?.length && "needs a switch turned on"].filter(Boolean).join(", ");
+      const more = [cost?.full, SWITCHED.has(e.name) && "needs a switch turned on"].filter(Boolean).join(", ");
       out.push({ p: e.position, layer: e.faction, title: e.name, more: more && more[0].toUpperCase() + more.slice(1), glyph: "↗", label: alone(e.position) ? (cost ? `${e.name}, ${cost.short}` : e.name) : undefined });
     }
     if (on.has("transits")) for (const t of map.transits) out.push({ p: t.position, layer: "transits", title: t.description, glyph: "⇄" });

@@ -1,12 +1,15 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Mode } from "./data";
 import { HOTKEYS, OVERLAY } from "./live";
 import type { Overlay } from "./MapView";
+import { openUrl } from "./open";
 import { PhoneLink } from "./Squad";
 import { useStore } from "./state";
 import { Tabs } from "./ui";
+import type { Update } from "./update";
 
 export const MODE_NAMES: Record<Mode, string> = { regular: "PvP", pve: "PvE", "pvp-season": "Season" };
 
@@ -17,12 +20,15 @@ const combo = (e: KeyboardEvent) => {
   return [...mods, e.code.replace(/^Key|^Digit/, "")].join("+");
 };
 
-export function Settings({ refused }: { refused: string[] }) {
+export function Settings({ refused, update }: { refused: string[]; update: Update }) {
   const { boot, profile, docs, setDoc, setSetting, guard, refresh, reload, loadData } = useStore();
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>("regular");
   const [note, setNote] = useState("");
   const [sure, setSure] = useState(false);
+  const [version, setVersion] = useState("");
+  const [checked, setChecked] = useState("");
+  useEffect(() => void getVersion().then(setVersion), []);
   if (!boot || !profile) return null;
   const overlay = { ...OVERLAY, ...(boot.settings.overlay as Partial<Overlay> | undefined) };
   const hotkeys = (boot.settings.hotkeys as Record<string, string> | undefined) ?? {};
@@ -72,6 +78,15 @@ export function Settings({ refused }: { refused: string[] }) {
       <section className="group"><h2>Hotkeys</h2><div>
       {Object.entries(HOTKEYS).map(([k, [label, standard]]) => <div key={k} className="field key"><label>{label} <input readOnly value={hotkeys[k] ?? standard} onKeyDown={(e) => { if (e.key === "Tab") return; e.preventDefault(); const c = e.key === "Backspace" ? "" : combo(e); if (c !== null) void setSetting("hotkeys", { ...hotkeys, [k]: c }); }} /></label>{refused.includes(k) && <em className="minus">Another app already uses this key</em>}</div>)}
       <p>Click a field and press the new keys. Backspace turns a hotkey off.</p>
+      </div></section>
+      <section className="group"><h2>Notifications</h2><div>
+      <div className="field"><label><input type="checkbox" checked={boot.settings.alerts !== false} onChange={(e) => void setSetting("alerts", e.target.checked)} /> Tell me when a craft or a timer ends</label></div>
+      <p>ExfilScout has to be running. In a raid it waits until the raid is over.</p>
+      </div></section>
+      <section className="group"><h2>Updates</h2><div>
+      <div className="field"><label><input type="checkbox" checked={boot.settings.autoUpdate !== false} onChange={(e) => void setSetting("autoUpdate", e.target.checked)} /> Install new versions by itself</label></div>
+      <div className="field"><button onClick={() => (setChecked("Checking…"), void guard(update.check()).then((f) => setChecked(f ? `Version ${f.version} is available.` : f === null ? "You have the newest version." : "")))}>Check now</button><button onClick={() => openUrl("https://github.com/s-malinowski/ExfilScout/releases")}>What is new</button><span role="status">{checked || `You have version ${version}.`}</span></div>
+      <p>ExfilScout asks GitHub for a new version when it starts. It never installs one while the game is running; a button at the top of the window appears instead.</p>
       </div></section>
       <section className="group"><h2>Profiles</h2><div>
       <ul className="rows">{boot.profiles.map((p) => <li key={p.id}><button aria-pressed={p.id === profile.id} onClick={() => (setSure(false), void setSetting("profile", p.id))}><span>{p.name}</span><small>{MODE_NAMES[p.mode]}</small></button></li>)}</ul>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
 import { addSeason, SEASON } from "./season.ts";
-import { bartersWith, chain, fleaFee, inferred, needs, profits, statuses, toll } from "./logic.ts";
+import { ammoOf, bartersWith, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -67,6 +67,7 @@ test("extracts get their side from the basic map and name what they need", () =>
   assert.deepEqual(toll({ transferItem: { item: "eur", count: 150 } } as any, items), { full: "needs 150 × Euros", short: "150 EUR" });
   assert.equal(toll({ transferItem: { item: "note", count: 1 } } as any, items)?.full, "needs Note");
   assert.equal(toll({} as any, items), undefined);
+  assert.ok(SWITCHED.has("ZB-1013") && !SWITCHED.has("Trailer Park"));
 });
 
 test("barters that can be made now come first", () => {
@@ -83,4 +84,34 @@ test("season tasks fill gaps but never replace downloaded ones", () => {
   assert.equal(all[cable.id].objectives.length, 4);
   const s = statuses(all, q({ [cable.id]: "active" }), {});
   assert.deepEqual([s[cable.id], s[SEASON[1].id]], ["active", "complete"]);
+});
+
+test("the packing list has only what this map still needs", () => {
+  const tasks = {
+    a: task("a", [], { objectives: [{ id: "a1", type: "mark", markerItem: "ms", count: 1, maps: ["m"] }, { id: "a2", type: "mark", markerItem: "ms", count: 1, maps: ["m"], requiredKeys: [["k1", "k2"]] }, { id: "a3", type: "plantItem", items: ["wifi"], count: 3, maps: ["other"] }] }),
+    b: task("b", [], { objectives: [{ id: "b1", type: "plantItem", items: ["wifi"], count: 3, maps: ["m"] }, { id: "b2", type: "shoot", description: "with an M4", usingWeapon: ["m4"], maps: [] }] }),
+    hidden: task("hidden", [], { objectives: [{ id: "h", type: "plantItem", items: ["gold"], count: 1, maps: ["m"] }] }),
+    later: task("later", [], { objectives: [{ id: "l", type: "plantItem", items: ["gold"], count: 1, maps: ["m"] }] }),
+  };
+  const docs = { counts: { b1: 1 }, hiddenTasks: ["hidden"] };
+  assert.deepEqual(packing(tasks, { a: "active", b: "active", hidden: "active", later: "available" }, docs, "m"), {
+    items: [{ item: ["ms"], count: 2, tasks: ["a"] }, { item: ["wifi"], count: 2, tasks: ["b"] }],
+    keys: [{ item: ["k1", "k2"], tasks: ["a"] }], gear: [{ text: "with an M4", task: "b" }],
+  });
+});
+
+test("rounds are grouped by caliber and packs show the round inside", () => {
+  const round = (id: string, name: string, caliber: string, penetrationPower: number, more = {}) => ({ id, name, types: ["ammo"], properties: { caliber, penetrationPower, damage: 50, ammoType: "bullet", ...more } });
+  const items = Object.fromEntries([round("a", "5.56x45mm M855", "C556", 31), round("b", "5.56x45mm SSA AP", "C556", 57), round("c", "12/70 flechette", "C12", 31, { projectileCount: 8 }), round("d", "40mm VOG", "C40", 1, { ammoType: "grenade" }),
+    { id: "box", name: "pack", types: ["ammoBox"], containsItems: [{ item: "a", count: 50 }] }].map((i) => [i.id, i])) as any;
+  assert.deepEqual(calibers(items).map((c) => [c.name, c.rounds.map((r) => r.id)]), [["5.56x45mm", ["b", "a"]], ["12/70", ["c"]]]);
+  assert.equal(ammoOf(items, items.box)?.id, "a");
+  assert.equal(damage(items.c), "8 × 50");
+});
+
+test("an ended craft is announced once and forgotten when it is collected", () => {
+  const a = { id: "a", end: 10 }, b = { id: "b", end: 30 };
+  assert.deepEqual(finished([a, b], [], 20), { fresh: [a], done: ["a"] });
+  assert.deepEqual(finished([a, b], ["a"], 20).fresh, []);
+  assert.deepEqual(finished([b], ["a"], 40), { fresh: [b], done: ["b"] });
 });

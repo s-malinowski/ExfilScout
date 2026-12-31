@@ -1,21 +1,24 @@
-import { useState, type CSSProperties } from "react";
+import { useAlerts } from "./alerts";
+import { Ammo } from "./Ammo";
+import { useMemo, useState, type CSSProperties } from "react";
 import { distance, maps } from "./geo";
 import { Hideout, useNow } from "./Hideout";
 import { findItems, Items } from "./Items";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useLive } from "./live";
-import { spots, taskMaps } from "./logic";
+import { packing, spots, taskMaps } from "./logic";
 import { COLORS, DEFAULTS, LAYERS, MapView, type MapPrefs, type Snap } from "./MapView";
 import { Objectives, Quests, StateSelect } from "./Quests";
 import { MODE_NAMES, Settings } from "./Settings";
 import { Stats } from "./Stats";
 import { useStore } from "./state";
 import { Traders } from "./Traders";
-import { Face } from "./ui";
+import { useUpdate } from "./update";
+import { Face, Icon } from "./ui";
 import type { Task } from "./data";
 
-const PAGES = { map: "Map", quests: "Tasks", items: "Items", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
+const PAGES = { map: "Map", quests: "Tasks", items: "Items", ammo: "Ammo", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
 type Page = keyof typeof PAGES;
 
 function TaskCard({ task, map }: { task: Task; map?: string }) {
@@ -33,6 +36,21 @@ function TaskCard({ task, map }: { task: Task; map?: string }) {
       <Objectives task={task} /><StateSelect task={task} />
     </details>
   );
+}
+
+/** What to take along, shown before the raid as soon as a map is picked. */
+function Bring({ map }: { map: string }) {
+  const { game, status, docs, setDoc } = useStore();
+  const pack = useMemo(() => game && packing(game.tasks, status, docs, map), [game, status, docs, map]);
+  if (!game || !pack) return null;
+  const all = pack.items.length + pack.keys.length + pack.gear.length;
+  const name = (ids: string[]) => `${game.items[ids[0]]?.name ?? "Unknown item"}${ids.length > 1 ? ` or ${ids.length - 1} other${ids.length > 2 ? "s" : ""}` : ""}`;
+  const own = (ids: string[], on: boolean) => setDoc("owned", { ...docs.owned, ...Object.fromEntries((on ? ids.slice(0, 1) : ids).map((k) => [k, on ? 1 : 0])) });
+  return all > 0 && <details className="group bring"><summary><h3>Bring</h3><small>{all}</small></summary><ul>
+    {pack.items.map((i) => <li key={i.item.join()}><Icon item={game.items[i.item[0]]} size={28} /><span>{i.count} × {name(i.item)}<small>{i.tasks.join(", ")}</small></span></li>)}
+    {pack.keys.map(({ item, tasks }) => <li key={item.join()}><Icon item={game.items[item[0]]} size={28} /><span>{name(item)}<small>{tasks.join(", ")}</small></span><label><input type="checkbox" checked={item.some((k) => docs.owned?.[k])} aria-label={`I have ${name(item)}`} onChange={(e) => own(item, e.target.checked)} /> Have it</label></li>)}
+    {pack.gear.map((g, i) => <li key={i}><span>{g.text}<small>{g.task}</small></span></li>)}
+  </ul></details>;
 }
 
 function MapPage({ snap, prefs }: { snap: Snap; prefs: MapPrefs }) {
@@ -63,6 +81,7 @@ function MapPage({ snap, prefs }: { snap: Snap; prefs: MapPrefs }) {
       <aside className="side tasks">
         <select className="pick-map" aria-label="Map" value={name} onChange={(e) => (setTarget([]), setMap(e.target.value))}>{maps.flatMap((m) => [m.key, ...(m.altMaps ?? [])]).map((k) => [k, game && Object.values(game.maps).find((m) => m.normalizedName === k)?.name] as const).filter(([, n]) => n).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
         {map && <small>{map.raidDuration} min raid, {map.players} players</small>}
+        {map && <Bring map={map.id} />}
         {["On this map", "Any map", "Other maps"].map((g) => {
           const list = groups.get(g) ?? [];
           const hidden = docs.hiddenTasks ?? [];
@@ -113,12 +132,15 @@ export function App() {
   const [page, setPage] = useState<Page>("map");
   const [top, setTop] = useState(false);
   const { snap, prefs, refused } = useLive();
+  const update = useUpdate();
+  useAlerts();
   return (
     <div className="shell">
       <nav>
         <svg className="logo" viewBox="190 180 650 650" aria-hidden="true"><path d="M470 262H322a60 60 0 0 0-60 60v380a60 60 0 0 0 60 60h380a60 60 0 0 0 60-60V554" /><path d="M478 546 772 252M600 252h172v172" /></svg><h1>ExfilScout</h1>
         {Object.entries(PAGES).map(([k, v]) => <button key={k} aria-current={page === k ? "page" : undefined} onClick={() => setPage(k as Page)}>{v}</button>)}
         <div className="right">
+          {update.version && <button className="main" disabled={update.installing} title="ExfilScout closes, installs the new version and opens again" onClick={() => void update.install(update.version!)}>{update.installing ? "Updating…" : `Update to ${update.version}`}</button>}
           <GameStatus onSettings={() => setPage("settings")} />
           <button className="pin-top" aria-pressed={top} title="Keep ExfilScout above other windows" onClick={() => (setTop(!top), void getCurrentWindow().setAlwaysOnTop(!top))}>On top</button>
           <select aria-label="Profile" value={profile?.id ?? ""} onChange={(e) => void setSetting("profile", Number(e.target.value))}>{boot?.profiles.map((p) => <option key={p.id} value={p.id}>{p.name === MODE_NAMES[p.mode] ? p.name : `${p.name} (${MODE_NAMES[p.mode]})`}</option>)}</select>
@@ -126,7 +148,7 @@ export function App() {
       </nav>
       <main key={page}>
         {problem && <div role="alert" className="alert"><span>{problem}</span><button onClick={() => setProblem(undefined)}>Close</button></div>}
-        {page === "settings" ? <Settings refused={refused} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} />, quests: <Quests onMap={() => setPage("map")} />, items: <Items />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}
+        {page === "settings" ? <Settings refused={refused} update={update} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} />, quests: <Quests onMap={() => setPage("map")} />, items: <Items />, ammo: <Ammo />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}
       </main>
     </div>
   );

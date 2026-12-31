@@ -10,9 +10,12 @@ This is a beta, made in spare time. Game patches can break parts of it until the
 
 - **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
 - **Guide me**: rings the spots of a task on the map and shows the way and the distance.
+- **Bring**: before a raid, pick the map and see which markers, items, keys and gear your accepted tasks need there.
 - **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
 - **Tasks**: reads accepted, finished and failed tasks from the game logs. Regular, PvE and seasonal characters are kept apart.
-- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, which tasks and hideout stations need it, and barters that take it.
+- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration and damage.
+- **Ammo**: every round by caliber, with penetration, damage and where to buy it.
+- **Notifications**: Windows tells you when a craft or a timer ends, but never during a raid.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
 
 | Price check | Minimap | Compass |
@@ -25,7 +28,7 @@ ExfilScout reads the log files and screenshots the game writes to disk. The pric
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
-The app downloads game data from json.tarkov.dev and maps from tarkov.dev. Your progress stays on your computer.
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev, and asks GitHub for a new version. Your progress stays on your computer.
 
 ## First run
 
@@ -35,6 +38,10 @@ The app downloads game data from json.tarkov.dev and maps from tarkov.dev. Your 
 4. Press the screenshot key in a raid to see your position.
 
 The installer is not signed, so Windows SmartScreen may warn about it.
+
+## Updates
+
+From version 0.4.0 on, ExfilScout updates itself when it starts, but never while the game is running. Every update is signed, and one with a wrong signature is refused. You can turn this off in Settings and use the button there instead. Older versions need one last manual download.
 
 ## Hotkeys
 
@@ -58,6 +65,7 @@ Hold Alt and drag to move an overlay. Alt + right click on the map or minimap ma
 - The game does not log your level, trader levels or hideout, so you set them by hand.
 - The price check reads English item names only. A few items with very small or unusual names are not recognised.
 - The BTR route is not tracked; you can note the stop where you saw it.
+- Bring does not list items that only the game calls quest items, or a choice the task leaves to you.
 - Task data comes from tarkov.dev, so tasks added in the last few days can be missing. The app says when you have one.
 - Windows only.
 
@@ -71,7 +79,7 @@ Needs Node 22, stable Rust and a C compiler.
     npm run tauri dev
     npm run release
 
-`npm run release` makes the installer without the paths of your computer in it. Tests: `npm test`, and `cargo test --lib` in `src-tauri`. After changing dependencies, run `python licences.py`.
+`npm run release` makes the installer without the paths of your computer in it. It signs the installer for automatic updates only if the project's update key is on the computer. Tests: `npm test`, and `cargo test --lib` in `src-tauri`. After changing dependencies, run `python licences.py`.
 
 ## Licence
 

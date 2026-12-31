@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 use store::{Export, Progress, Store, MODES};
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
+use tauri_plugin_updater::UpdaterExt;
 
 type Db<'a> = State<'a, Mutex<Store>>;
 type Res<T> = Result<T, String>;
@@ -119,7 +120,7 @@ fn load_data(app: AppHandle, mode: String, name: String, force: bool) -> Res<Res
 /// Opens a web page in the default browser. Only the sites the game data links to.
 #[tauri::command]
 fn open_url(url: String) -> Res<()> {
-    let allowed = ["https://escapefromtarkov.fandom.com/", "https://tarkov.dev/", "https://github.com/the-hideout/"];
+    let allowed = ["https://github.com/s-malinowski/ExfilScout/", "https://escapefromtarkov.fandom.com/", "https://tarkov.dev/", "https://github.com/the-hideout/"];
     if !allowed.iter().any(|a| url.starts_with(a)) {
         return Err("Address not allowed".into());
     }
@@ -174,6 +175,49 @@ fn save_png(path: PathBuf, bytes: Vec<u8>) -> Res<()> {
     std::fs::write(path, bytes).map_err(err)
 }
 
+/// Shows a Windows notification. Windows drops it for a copy that was never installed.
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Res<()> {
+    use ::windows::{core::{h, HSTRING}, UI::Notifications::{ToastNotification, ToastNotificationManager, ToastTemplateType}};
+    let show = || -> ::windows::core::Result<()> {
+        let xml = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02)?;
+        let lines = xml.GetElementsByTagName(h!("text"))?;
+        for (i, text) in [title, body].into_iter().enumerate() {
+            lines.Item(i as u32)?.AppendChild(&xml.CreateTextNode(&HSTRING::from(text))?)?;
+        }
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?.Show(&ToastNotification::CreateToastNotification(&xml)?)
+    };
+    show().map_err(err)
+}
+
+/// The published version newer than this one. Its signature is checked before it is installed.
+async fn newer(app: &AppHandle) -> Res<Option<tauri_plugin_updater::Update>> {
+    let handle = app.clone();
+    #[allow(unused_mut)]
+    let mut from = app.updater_builder().on_before_exit(move || windows::remember_all(&handle));
+    // Debug builds never replace the installed app; tests name a server of their own.
+    #[cfg(debug_assertions)]
+    {
+        let Ok(url) = std::env::var("EXFILSCOUT_UPDATE_URL") else { return Ok(None) };
+        from = from.endpoints(vec![url.parse().map_err(err)?]).map_err(err)?;
+    }
+    from.build().map_err(err)?.check().await.map_err(err)
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Res<Option<Value>> {
+    use ::windows::{core::{w, PCWSTR}, Win32::UI::WindowsAndMessaging::FindWindowW};
+    let playing = unsafe { FindWindowW(PCWSTR::null(), w!("EscapeFromTarkov")) }.is_ok();
+    Ok(newer(&app).await?.map(|u| json!({ "version": u.version, "playing": playing })))
+}
+
+/// Downloads and starts the installer, which closes this app and opens the new version.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Res<()> {
+    let update = newer(&app).await?.ok_or("This is already the newest version")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(err)
+}
+
 fn follow(app: AppHandle) {
     let mut w = watch::Watcher::default();
     let mut played = None;
@@ -212,11 +256,11 @@ fn follow(app: AppHandle) {
 
 /// True when ExfilScout already runs; its window is brought to the front. A second copy would lose
 /// every hotkey to the first one.
-fn already_running() -> bool {
-    use ::windows::{core::w, Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE}}};
+fn already_running(id: &str) -> bool {
+    use ::windows::{core::{w, HSTRING}, Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE}}};
     unsafe {
         // Never closed: Windows frees it when the app ends.
-        let made = CreateMutexW(None, false, w!("app.exfilscout.desktop"));
+        let made = CreateMutexW(None, false, &HSTRING::from(id));
         if made.is_err() || GetLastError() != ERROR_ALREADY_EXISTS {
             return false;
         }
@@ -230,11 +274,13 @@ fn already_running() -> bool {
 
 pub fn run() {
     let testing = cfg!(debug_assertions) && std::env::var_os("EXFILSCOUT_TEST_DIR").is_some();
-    if !testing && already_running() {
+    let context = tauri::generate_context!();
+    if !testing && already_running(&context.config().identifier) {
         return;
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -260,9 +306,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
-            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png,
+            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png, notify, check_update, install_update,
             windows::toggle_window, windows::show_item, windows::lock_windows, windows::set_hotkeys
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("ExfilScout could not start");
 }

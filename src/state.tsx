@@ -102,7 +102,7 @@ const useApp = () => {
   const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
   const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
 
-  return { boot, profile, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+  return { boot, profile, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
 };
 
 const Ctx = createContext<ReturnType<typeof useApp> | null>(null);
