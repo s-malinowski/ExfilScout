@@ -41,7 +41,7 @@ nav .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .state.live { color: var(--text); } .state.live::before { background: var(--mark); } .state.bad { color: var(--bad); } .state.bad::before { background: var(--bad); }
 .logo { width: 24px; height: 24px; margin-right: 8px; fill: none; stroke: var(--text); stroke-width: 104; stroke-linecap: round; stroke-linejoin: round; } .logo path + path { stroke: var(--mark); }
 main { min-height: 0; overflow: auto; position: relative; }
-.alert { position: sticky; top: 0; z-index: 2000; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; background: #4d2620; }
+.alert { position: sticky; top: 0; z-index: 2000; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; background: #4d2620; } .alert.calm { background: var(--tint); }
 .empty, .loading { color: var(--dim); padding: 14px 0; max-width: 60ch; } .loading { padding: 40px; text-align: center; max-width: none; }
 .note { background: var(--panel); border-radius: var(--r); padding: 9px 13px; color: var(--dim); max-width: 80ch; margin-bottom: 10px; }
 

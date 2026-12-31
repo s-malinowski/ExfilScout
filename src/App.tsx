@@ -147,6 +147,7 @@ export function App() {
         </div>
       </nav>
       <main key={page}>
+        {update.installing && <div role="status" className="alert calm">Updating ExfilScout to {update.version}. It closes for a few seconds and opens again by itself.</div>}
         {problem && <div role="alert" className="alert"><span>{problem}</span><button onClick={() => setProblem(undefined)}>Close</button></div>}
         {page === "settings" ? <Settings refused={refused} update={update} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} />, quests: <Quests onMap={() => setPage("map")} />, items: <Items />, ammo: <Ammo />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}
       </main>

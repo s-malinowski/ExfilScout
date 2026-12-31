@@ -18,6 +18,8 @@ export function useUpdate() {
     setInstalling(true);
     // Remembered first: a version that fails to install is not tried again at every start.
     await setSetting("updateTried", v);
+    // The installer shows no window, so there has to be time to read why the app closes.
+    await new Promise((done) => setTimeout(done, 3000));
     await guard(invoke("install_update"));
     setInstalling(false);
   }, [setSetting, guard]);
