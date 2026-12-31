@@ -4,7 +4,7 @@ A free companion app for Escape from Tarkov on Windows. It shows your position, 
 
 ![Customs with active tasks and a route to one of them](docs/map.png)
 
-This is a beta, made in spare time. Game patches can break parts of it until they are updated.
+Made in spare time. Game patches can break parts of it until they are updated.
 
 ## What it does
 
