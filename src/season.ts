@@ -1,4 +1,4 @@
-import type { Task } from "./data";
+import type { Item, Task } from "./data";
 
 // Season 2 tasks that tarkov.dev does not have yet, so they would be missing from the map and the lists.
 // Their ids come from the game log; spots marked "about here" are placed from guides and the map drawing, not measured.
@@ -27,4 +27,21 @@ export const SEASON: Task[] = [
 /** Adds the season tasks that the downloaded data lacks. */
 export function addSeason(tasks: Record<string, Task>): void {
   for (const t of SEASON) tasks[t.id] ??= structuredClone(t);
+}
+
+const EURO = "569668774bdc2da2298b4568";
+/**
+ * The flea market of the season is locked until players together hand over enough fuel ("Reshaping the Market"), and it runs in euros.
+ * Until then its prices are the traders' own offers. Once enough items have a price of another kind, players are selling: the market is open.
+ * ponytail: the share is a guess (0% while locked, 90% of items have a price in PvP); adjust it if the first days of the open market say so
+ */
+export function seasonFlea(items: Record<string, Item>): boolean {
+  const all = Object.values(items).filter((i) => !i.types.includes("noFlea")), euro = items[EURO]?.buyFromTrader.find((o) => o.currency === "RUB")?.priceRUB ?? 0;
+  const players = all.filter((i) => i.avg24hPrice && !i.buyFromTrader.some((o) => Math.abs(o.priceRUB / euro - i.avg24hPrice!) <= 1 + i.avg24hPrice! * 0.03));
+  const open = euro > 0 && players.length > all.length * 0.1;
+  for (const i of Object.values(items)) {
+    if (!open) i.changeLast48hPercent = null;
+    for (const k of ["avg24hPrice", "lastLowPrice"] as const) i[k] = open && i[k] ? Math.round(i[k] * euro) : null;
+  }
+  return open;
 }

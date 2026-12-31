@@ -307,7 +307,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
             export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png, notify, check_update, install_update,
-            windows::toggle_window, windows::show_item, windows::lock_windows, windows::set_hotkeys
+            windows::toggle_window, windows::show_item, windows::show_marks, windows::marks_state, windows::lock_windows, windows::set_hotkeys
         ])
         .run(context)
         .expect("ExfilScout could not start");

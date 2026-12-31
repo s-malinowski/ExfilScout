@@ -3,7 +3,8 @@
 ExfilScout is an independent, free fan project. It is not affiliated with Battlestate Games. It contains no code or artwork from other companion apps.
 
 - **Game data** (tasks, items, prices, maps, hideout, traders): downloaded from json.tarkov.dev, a community project.
-- **Map drawings**: loaded from assets.tarkov.dev and maps.tarkov.dev. SVG maps by Shebuka and contributors, https://github.com/the-hideout/tarkov-dev-svg-maps, CC BY-NC-SA 4.0. They may not be used commercially or in cheating software. ExfilScout shows one floor at a time and mutes the colours.
+- **Map drawings**: loaded from assets.tarkov.dev and maps.tarkov.dev. SVG maps by Shebuka and contributors, https://github.com/the-hideout/tarkov-dev-svg-maps, CC BY-NC-SA 4.0. They may not be used commercially or in cheating software. ExfilScout shows one floor at a time and mutes the colours. To find ways on foot it reads the shapes of the downloaded drawing on your computer; the result is kept in memory only and never saved or passed on.
+- **Task guides**: loaded on demand from the Escape from Tarkov Wiki, https://escapefromtarkov.fandom.com, through its public interface. The text is by the wiki's contributors, CC BY-NC-SA, and is shortened and split into steps. The pictures are not under that licence as a whole: they belong to their authors or to Battlestate Games. The app shows them with the uploader's name and a link to their page, and contains none of them.
 - **Map geometry** (`src/maps.json`): taken from https://github.com/the-hideout/tarkov-dev, MIT licence, text below.
 - **Libraries**: Tauri, React, Leaflet, node-qrcode, rusqlite, SQLite and their dependencies. Their licence texts are in `LICENCES.txt`.
 - **Screenshots** in `docs`: they show the map drawings, so CC BY-NC-SA 4.0 applies to them too.

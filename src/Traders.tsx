@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { bestTrader, fleaFee, fleaPrice } from "./logic";
+import { bestTrader, fleaFee, fleaPrice, has } from "./logic";
 import { useNow } from "./Hideout";
 import { useStore } from "./state";
-import { Face, Icon, rub, span } from "./ui";
+import { Face, Glyph, Icon, rub, span } from "./ui";
 
 export function Traders() {
   const { game, docs, status, setDoc } = useStore();
@@ -24,9 +24,8 @@ export function Traders() {
   }, [game]);
   if (!game) return null;
   const toggle = (doc: string, list: string[], key: string) => setDoc(doc, list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
-  const q = query.toLowerCase();
   const shown = rows
-    .filter(({ item, o, key, gain }) => (!trader || o.trader === trader) && (!gains || gain > 0) && !hidden.includes(key) && (!q || item.name.toLowerCase().includes(q)) && (!mine || ((docs.traders?.[o.trader] ?? 1) >= (o.minTraderLevel ?? 1) && (!o.taskUnlock || status[o.taskUnlock] === "complete"))))
+    .filter(({ item, o, key, gain }) => (!trader || o.trader === trader) && (!gains || gain > 0) && !hidden.includes(key) && has(item.name, query) && (!mine || ((docs.traders?.[o.trader] ?? 1) >= (o.minTraderLevel ?? 1) && (!o.taskUnlock || status[o.taskUnlock] === "complete"))))
     .sort((a, b) => Number(stars.includes(b.key)) - Number(stars.includes(a.key)) || b.gain - a.gain);
   return (
     <section className="page">
@@ -37,17 +36,17 @@ export function Traders() {
       <header className="tools">
         <input type="search" placeholder="Item name" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select aria-label="Trader" value={trader} onChange={(e) => setTrader(e.target.value)}><option value="">All traders</option>{Object.values(game.traders).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-        <button aria-pressed={mine} onClick={() => setMine(!mine)}>I can buy</button><button aria-pressed={gains} onClick={() => setGains(!gains)}>Profitable</button>
+        <button aria-pressed={mine} onClick={() => setMine(!mine)}><Glyph n="cart" />Can buy</button><button aria-pressed={gains} onClick={() => setGains(!gains)}>Profitable</button>
         {hidden.length > 0 && <button onClick={() => setDoc("hiddenOffers", [])}>Restore hidden ({hidden.length})</button>}
       </header>
-      {!shown.length && <p className="empty">No offers match. Set your trader levels above, or turn off "Profitable" to see every offer.</p>}
+      {!shown.length && <p className="empty">Nothing matches. Are your trader levels set above?</p>}
       {shown.length > 0 && <table className="offers">
-        <thead><tr><th /><th>Item</th><th>Trader</th><th>Price</th><th>Limit</th><th>Profit each</th><th>Profit per restock</th><th /></tr></thead>
+        <thead><tr><th /><th>Item</th><th>Trader</th><th>Price</th><th>Limit</th><th>Profit</th><th title="If you buy up to the limit">Per restock</th><th /></tr></thead>
         <tbody>{shown.slice(0, 200).map(({ item, o, key, gain }) => (
-          <tr key={key + o.minTraderLevel}><td><button className="star" aria-label="Favourite" aria-pressed={stars.includes(key)} onClick={() => toggle("offers", stars, key)}>★</button></td><td><Icon item={item} size={28} /> {item.name}</td><td>{game.traders[o.trader]?.name} {o.minTraderLevel}</td><td>{rub(o.priceRUB)}</td><td>{o.buyLimit || "no limit"}</td><td className={gain > 0 ? "plus" : "minus"}>{rub(gain)}</td><td>{o.buyLimit ? rub(gain * o.buyLimit) : ""}</td><td><button className="link" onClick={() => toggle("hiddenOffers", hidden, key)}>Hide</button></td></tr>
+          <tr key={key + o.minTraderLevel}><td><button className="star" aria-label="Favourite" aria-pressed={stars.includes(key)} onClick={() => toggle("offers", stars, key)}>★</button></td><td><Icon item={item} size={28} /> {item.name}</td><td>{game.traders[o.trader]?.name} {o.minTraderLevel}</td><td>{rub(o.priceRUB)}</td><td>{o.buyLimit || "–"}</td><td className={gain > 0 ? "plus" : "minus"}>{rub(gain)}</td><td>{o.buyLimit ? rub(gain * o.buyLimit) : ""}</td><td><button className="link" onClick={() => toggle("hiddenOffers", hidden, key)}>Hide</button></td></tr>
         ))}</tbody>
       </table>}
-      {shown.length > 200 && <p className="empty">Showing 200 of {shown.length}. Narrow the search.</p>}
+      {shown.length > 200 && <p className="empty">200 of {shown.length} shown</p>}
     </section>
   );
 }

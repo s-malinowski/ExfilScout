@@ -107,6 +107,63 @@ pub async fn show_item(app: AppHandle, x: i32, y: i32) -> Res<()> {
     Ok(())
 }
 
+/// What the stash overlay says it is doing, and a count of how often that changed.
+static SAYS: Mutex<(&str, u64)> = Mutex::new(("off", 0));
+
+/// Tells the stash overlay what is going on: "reading", "moving", "on", "none" or "off".
+pub fn say(app: &AppHandle, what: &'static str) -> u64 {
+    let look = {
+        let mut says = SAYS.lock().unwrap_or_else(|e| e.into_inner());
+        *says = (what, says.1 + 1);
+        says.1
+    };
+    let _ = app.emit("marks", what);
+    look
+}
+
+/// For an overlay that has just opened and missed the event.
+#[tauri::command]
+pub fn marks_state() -> &'static str {
+    SAYS.lock().unwrap_or_else(|e| e.into_inner()).0
+}
+
+/// Lays the stash overlay over a screen before anything is read, so a key press shows at once.
+pub fn begin_marks(app: &AppHandle, area: ::windows::Win32::Foundation::RECT) -> ::windows::core::Result<u64> {
+    let look = say(app, "reading");
+    let open = || -> Res<()> {
+        let w = match app.get_webview_window("stash") {
+            Some(w) => w,
+            // Protected from capture, so a reading never sees the marks.
+            None => overlay(app, "stash").content_protected(true).build().map_err(err)?,
+        };
+        set_through(&w, true)?;
+        w.set_size(tauri::PhysicalSize::new((area.right - area.left) as u32, (area.bottom - area.top) as u32)).map_err(err)?;
+        w.set_position(PhysicalPosition::new(area.left, area.top)).map_err(err)
+    };
+    open().map_err(|e| ::windows::core::Error::new(::windows::Win32::Foundation::E_FAIL, e))?;
+    Ok(look)
+}
+
+/// Shows the marks worked out from a reading, unless the picture has moved since.
+#[tauri::command]
+pub fn show_marks(app: AppHandle, run: u64, look: u64, any: bool) {
+    if !scan::marks_on(run) || SAYS.lock().unwrap_or_else(|e| e.into_inner()).1 != look {
+        return;
+    }
+    say(&app, if any { "on" } else { "none" });
+}
+
+/// Says that the marks are off, then takes the overlay away.
+pub fn end_marks(app: &AppHandle) {
+    let look = say(app, "off");
+    std::thread::sleep(Duration::from_millis(1500));
+    if SAYS.lock().unwrap_or_else(|e| e.into_inner()).1 == look {
+        if let Some(w) = app.get_webview_window("stash") {
+            let _ = w.set_position(AWAY);
+        }
+    }
+}
+
 /// Opens or closes an overlay; returns whether it is open now. Async, as building a window in a sync command deadlocks on Windows.
 #[tauri::command]
 pub async fn toggle_window(app: AppHandle, kind: String) -> Res<bool> {
@@ -154,9 +211,9 @@ pub fn set_hotkeys(app: AppHandle, keys: HashMap<String, String>) -> Res<Vec<Str
             if e.state() != ShortcutState::Pressed {
                 return;
             }
-            if name == "price" {
-                let app = app.clone();
-                std::thread::spawn(move || scan::check(&app, false));
+            if name == "price" || name == "stash" {
+                let (app, stash) = (app.clone(), name == "stash");
+                std::thread::spawn(move || if stash { scan::toggle_marks(&app) } else { scan::check(&app, false) });
             } else {
                 let _ = app.emit("hotkey", &name);
             }

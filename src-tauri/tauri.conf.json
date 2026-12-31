@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ExfilScout",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "identifier": "app.exfilscout.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -14,7 +14,7 @@
       { "label": "main", "title": "ExfilScout", "width": 1360, "height": 860, "minWidth": 900, "minHeight": 600, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding" }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://assets.tarkov.dev https://maps.tarkov.dev; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://assets.tarkov.dev"
+      "csp": "default-src 'self'; img-src 'self' data: blob: https://assets.tarkov.dev https://maps.tarkov.dev; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://assets.tarkov.dev https://escapefromtarkov.fandom.com https://static.wikia.nocookie.net"
     }
   },
   "plugins": {

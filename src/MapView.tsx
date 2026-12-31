@@ -1,10 +1,14 @@
+import type { Stash } from "./stash";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameMap } from "./data";
-import { at, box, crs, distance, floorOf, mapFor, type MapDef, type Vec } from "./geo";
-import { SWITCHED, toll } from "./logic";
+import { at, box, crs, distance, drawing, floorOf, mapFor, type Vec } from "./geo";
+import type { Fix } from "./ground";
+import type { Shot } from "./guides";
+import { open, placesOf, SWITCHED, toll } from "./logic";
 import { useStore, type Position } from "./state";
+import type { Leg, Route } from "./way";
 
 export type MapPrefs = { on: string[]; containers: string[]; loot: string[]; size: number };
 export const DEFAULTS: MapPrefs = { on: ["quests", "pmc", "scav", "shared", "transits", "names"], containers: [], loot: [], size: 1 };
@@ -14,17 +18,24 @@ export const LAYERS: [string, string][] = [
 ];
 export const COLORS: Record<string, string> = {
   quests: "#f2c14e", pmc: "#58c98b", scav: "#d9a05b", shared: "#62b6e8", transits: "#b79cf0", bosses: "#ef6a5b", spawnPmc: "#8fd0ff", spawnScav: "#c7a98a",
-  locks: "#e6e0c8", btr: "#7fe0d0", loot: "#ff9fd0", container: "#a9b8b0",
+  locks: "#e6e0c8", btr: "#7fe0d0", loot: "#ff9fd0", container: "#a9b8b0", gap: "#ef6a5b",
 };
 
-export type Target = Vec & { label: string };
+/** `step` marks targets that belong together as a plan and are visited in this order; `open`: the plan was made before the start was known. */
+export type Target = Vec & { label: string; task?: string; objective?: string; step?: number; open?: boolean };
+/** One picture and the text for the current goal, as the overlay shows it. */
+export type Shown = { title: string; text: string; needs: string[]; steps: string[]; shot?: Shot; n: number; of: number; note?: string };
 export type Mate = { id: string; name: string; map: string; position?: Position; active: string[]; needs: string[] };
 export type Overlay = { opacity: number; range: number; scale: number };
-export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; pins: Vec[]; zoom: number; idle: boolean };
-export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[] };
+export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; route?: Route; guide?: Shown };
+export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
 const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];
 
-export type Mark = { p: Vec; layer: string; title: string; glyph?: string; more?: string; label?: string };
+/** Where the way leads now: the next step of a plan, the target the way on foot chose, or the nearest one. */
+export const goalOf = ({ position: me, target, route }: Pick<Snap, "position" | "target" | "route">): Target | undefined =>
+  target[0]?.step || !me ? target[0] : route ? target[route.goal] : target.reduce<Target | undefined>((a, b) => (a && distance(me, a) <= distance(me, b) ? a : b), undefined);
+
+export type Mark = { p: Vec; layer: string; title: string; glyph?: string; more?: string; label?: string; task?: string; objective?: string };
 
 export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
   const { game, status, docs, seen } = useStore();
@@ -36,9 +47,7 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
       for (const t of Object.values(game.tasks)) {
         if (status[t.id] !== "active" || docs.hiddenTasks?.includes(t.id)) continue;
         for (const o of t.objectives) {
-          if ((docs.counts?.[o.id] ?? 0) >= (o.count ?? 1)) continue;
-          const points = [...(o.zones ?? []).filter((z) => z.map === map.id).map((z) => z.position), ...(o.possibleLocations ?? []).filter((l) => l.map === map.id).flatMap((l) => l.positions)];
-          for (const p of points) out.push({ p, layer: "quests", title: t.name, more: o.description, glyph: "!" });
+          if (open(o, docs)) for (const p of placesOf(o, map.id)) out.push({ p, layer: "quests", title: t.name, more: o.description, glyph: "!", task: t.id, objective: o.id });
         }
       }
     // Extracts that share a place would print their names on top of each other.
@@ -75,31 +84,21 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
   }, [game, map, prefs, status, docs, seen]);
 }
 
-/** The map drawing, with one floor visible above the faded base. */
-async function drawing(def: MapDef): Promise<SVGElement | null> {
-  if (!def.svgPath) return null;
-  const r = await fetch(def.svgPath);
-  if (!r.ok) throw new Error(`Map: ${r.status}`);
-  const svg = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
-  if (svg.nodeName !== "svg") throw new Error("Map: invalid file");
-  svg.querySelectorAll("script,foreignObject").forEach((n) => n.remove());
-  for (const el of [svg, ...svg.querySelectorAll("*")]) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
-  return document.importNode(svg, true) as unknown as SVGElement;
-}
-
 const text = (s: string) => Object.assign(document.createElement("span"), { textContent: s }).innerHTML;
 
-type Props = { snap: Snap; follow: boolean; onTarget?: (t: Target[]) => void; onPin?: (p: Vec, remove: boolean) => void; onProblem?: (s: string) => void; still?: { zoom: number }; padded?: boolean };
+type Props = { snap: Snap; follow: boolean; onTarget?: (t: Target[]) => void; onPin?: (p: Vec, remove: boolean) => void; onProblem?: (s: string) => void; still?: { zoom: number }; padded?: boolean; /** Room a panel takes on the right. */ right?: number; fixes?: Fix[]; onDraw?: (p: { x: number; z: number }, floor: string | null) => void };
 
-export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padded }: Props) {
-  const { map: name, position, target, marks, areas, size: scale, squad, pins, zoom } = snap;
+export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padded, right = 0, fixes, onDraw }: Props) {
+  const { map: name, position, target, marks, areas, size: scale, squad, pins, zoom, route } = snap;
   const def = mapFor(name);
-  const calls = useRef({ onTarget, onPin, onProblem });
-  calls.current = { onTarget, onPin, onProblem };
+  const calls = useRef({ onTarget, onPin, onProblem, onDraw });
+  calls.current = { onTarget, onPin, onProblem, onDraw };
   const fixed = !!still;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<{ map: L.Map; marks: L.LayerGroup; me: L.LayerGroup; pins: L.LayerGroup } | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
+  const shown = useRef(floor);
+  shown.current = floor;
   const [svg, setSvg] = useState<SVGElement | null>(null);
 
   useEffect(() => {
@@ -119,6 +118,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
       if (!e.originalEvent.altKey) return calls.current.onTarget?.([{ x, y: 0, z, label: "Marked spot" }]);
       calls.current.onPin?.({ x, y: 0, z }, false);
     });
+    m.on("click", (e) => calls.current.onDraw?.({ x: e.latlng.lng, z: e.latlng.lat }, shown.current));
     const size = new ResizeObserver(() => m.invalidateSize());
     size.observe(host.current);
     let live = true;
@@ -162,7 +162,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
         ? L.marker(at(m.p), { icon: L.divIcon({ className: "mark", html: `<i style="--c:${color};opacity:${other ? 0.45 : 1}">${m.glyph}</i>${m.label ? `<b style="--c:${color}">${text(m.label)}</b>` : ""}`, iconSize: [20 * scale, 20 * scale] }) })
         : L.circleMarker(at(m.p), { radius: 3.5 * scale, color, weight: 1, fillOpacity: other ? 0.2 : 0.75, opacity: other ? 0.4 : 1 });
       layer.bindTooltip(`<b>${text(m.title)}</b>${m.more ? `<br>${text(m.more)}` : ""}`, { className: "tip" });
-      layer.on("click", () => calls.current.onTarget?.([{ ...m.p, label: m.title }]));
+      layer.on("click", () => !calls.current.onDraw && calls.current.onTarget?.([{ ...m.p, label: m.title, task: m.task, objective: m.objective }]));
       layer.addTo(g);
     }
   }, [marks, def, floor, scale]);
@@ -191,6 +191,18 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     return () => void g.remove();
   }, [areas, def]);
 
+  // Corrections drawn by hand, on the floor they belong to.
+  useEffect(() => {
+    const m = view.current?.map, here = fixes?.filter((f) => f.floor === floor || f.kind === "danger");
+    if (!m || !here?.length) return;
+    const g = L.layerGroup(here.map((f) => {
+      const look = { color: f.kind === "way" ? "#58c98b" : "#ef6a5b", weight: 4, interactive: false };
+      return f.kind === "danger" && f.points.length > 2 ? L.polygon(f.points.map(at), look) : L.polyline(f.points.map(at), look);
+    })).addTo(m);
+    for (const f of here) for (const p of f.points) L.circleMarker(at(p), { radius: 3, color: "#fff", weight: 1, interactive: false }).addTo(g);
+    return () => void g.remove();
+  }, [fixes, floor, def]);
+
   useEffect(() => {
     if (def && position) setFloor(floorOf(def, position));
   }, [def, position]);
@@ -207,13 +219,28 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     };
     squad.forEach((s, i) => s.position && mapFor(s.map) === def && arrow(s.position, MATES[i % MATES.length], `${s.name}, ${floorOf(def, s.position) ?? def.layerLabel ?? "Ground floor"}`));
     for (const t of target) L.circleMarker(at(t), { radius: 17, color: "#f2c14e", weight: 3, fill: false, interactive: false }).addTo(v.me);
+    for (const t of target) if (t.step) L.marker(at(t), { interactive: false, icon: L.divIcon({ className: "step", html: String(t.step), iconSize: [18, 18], iconAnchor: [-6, 24] }) }).addTo(v.me);
+    const dashed = (a: { x: number; z: number }, b: { x: number; z: number }, opacity = 1) => L.polyline([at(a), at(b)], { color: "#f2c14e", dashArray: "6 6", weight: 2, opacity, interactive: false }).addTo(v.me);
+    // Parts on another floor are pale. The last bit, from where the known way ends to the target itself, is dashed.
+    const walk = (leg: Leg | undefined, from: { x: number; z: number }, to: { x: number; z: number }, next: boolean) => {
+      if (!leg?.points.length) return void dashed(from, to, next ? 1 : 0.5);
+      const p = leg.points;
+      for (let i = 1, s = 0; i < p.length; i++) {
+        if (i < p.length - 1 && p[i].floor === p[s].floor) continue;
+        L.polyline(p.slice(s, i + 1).map(at), { color: "#f2c14e", weight: next ? 4 : 2, opacity: (p[s].floor === floor ? 0.95 : 0.4) * (next ? 1 : 0.6), interactive: false }).addTo(v.me);
+        s = i;
+      }
+      dashed(p[p.length - 1], to, next ? 1 : 0.5);
+    };
+    if (target[0]?.step) target.slice(1).forEach((t, i) => walk(route?.then?.[i], target[i], t, false));
     if (!position) return;
-    for (const t of target) L.polyline([at(position), at(t)], { color: "#f2c14e", dashArray: "6 6", weight: 2 }).addTo(v.me);
+    if (route) walk(route, position, target[route.goal], true);
+    else for (const t of target[0]?.step ? target.slice(0, 1) : target) dashed(position, t);
     arrow(position, "#3fb39a");
     if (still) v.map.setView(at(position), still.zoom, { animate: false });
     // Not animated: an animated pan can collide with the pan back into bounds and leave Leaflet running on a removed map.
     else if (follow) v.map.panTo(at(position), { animate: false });
-  }, [position, target, def, follow, svg, squad, still?.zoom]);
+  }, [position, target, route, floor, def, follow, svg, squad, still?.zoom]);
 
   // Being guided somewhere new brings the spots into view, clear of the task list.
   const goal = target[0]?.label;
@@ -222,9 +249,9 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     if (!m || !padded || !target.length) return;
     const all = [...target, ...(position ? [position] : [])].map(at);
     const { x: w, y: h } = m.getSize();
-    if (all.every((p) => { const { x, y } = m.latLngToContainerPoint(p); return x > 330 && x < w - 20 && y > 60 && y < h - 20; })) return;
-    m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [350, 90], paddingBottomRight: [60, 60], maxZoom: m.getMinZoom() + 3, animate: false });
-  }, [goal, def, padded]);
+    if (all.every((p) => { const { x, y } = m.latLngToContainerPoint(p); return x > 330 && x < w - 20 - right && y > 60 && y < h - 20; })) return;
+    m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [350, 90], paddingBottomRight: [60 + right, 60], maxZoom: m.getMinZoom() + 3, animate: false });
+  }, [goal, def, padded, right]);
 
   if (!def) return <div className="empty">There is no public map for this location yet.</div>;
   return (

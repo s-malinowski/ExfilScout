@@ -36,7 +36,7 @@ export function Stations({ now }: { now: number }) {
     <div className="tiles">
       {coin && <div className="tile"><small>{farm?.name}</small><strong>{Math.floor(made)} of 3 coins</strong>
         <label>Graphics cards <input type="number" min={0} max={50} value={f.cards} onChange={(e) => setDoc("farm", { cards: Math.min(50, Math.max(0, Number(e.target.value) || 0)), since: docs.farm ? f.since : Date.now() })} /></label>
-        {per > 0 && <><span>{made >= 3 ? "Full, production has stopped" : `Next coin in ${span((1 - (made % 1)) * per)}`}</span><span>{rub(daily)} a day</span>{card > 0 && daily > 0 && <span>Cards pay back in {Math.ceil((card * f.cards) / daily)} days</span>}<button onClick={() => setDoc("farm", { cards: f.cards, since: made >= 3 ? Date.now() : Date.now() - (made % 1) * per * 1000 })}>Coins collected</button></>}
+        {per > 0 && <><span>{made >= 3 ? "Full, stopped" : `Next coin in ${span((1 - (made % 1)) * per)}`}</span><span>{rub(daily)} a day</span>{card > 0 && daily > 0 && <span>Pays back in {Math.ceil((card * f.cards) / daily)} days</span>}<button onClick={() => setDoc("farm", { cards: f.cards, since: made >= 3 ? Date.now() : Date.now() - (made % 1) * per * 1000 })}>Collected</button></>}
       </div>}
       {can && <div className="tile"><small>{water?.name}</small><strong>{filled >= 1 ? "Canister ready" : docs.water ? `${Math.floor(filled * 100)}% full` : "Not running"}</strong>
         <span>Filter left: {Math.max(0, w.filter - (docs.water ? filled * use : 0)).toFixed(0)}%</span>

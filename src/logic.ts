@@ -1,4 +1,5 @@
-import type { Barter, Craft, Extract, Flea, Game, Item, Offer, Stack, Task } from "./data";
+import type { Barter, Craft, Extract, Flea, Game, Item, Objective, Offer, Stack, Task } from "./data";
+import type { Vec } from "./geo";
 
 export type Stored = "active" | "failed" | "complete" | "locked";
 /** "unsure": every known requirement is met, but the game also checks something it never writes to disk. */
@@ -154,6 +155,11 @@ export function ammoOf(items: Record<string, Item>, i: Item): Item | undefined {
   const round = i.types.includes("ammoBox") ? items[i.containsItems?.[0]?.item ?? ""] : i;
   return round?.properties?.caliber && round.properties.penetrationPower && round.properties.ammoType !== "grenade" ? round : undefined;
 }
+/**
+ * How a round does against undamaged armor of a class: 2 usually goes through, 1 sometimes does, 0 is stopped.
+ * A rule of thumb among players, ten points of penetration per class. The game does not publish its own formula.
+ */
+export const pierces = (i: Item, armor: number) => { const short = armor * 10 - (i.properties?.penetrationPower ?? 0); return short <= 0 ? 2 : short <= 7 ? 1 : 0; };
 export const damage = (i: Item) => `${(i.properties?.projectileCount ?? 1) > 1 ? `${i.properties!.projectileCount} × ` : ""}${i.properties?.damage}`;
 
 const extra = (n = 0) => `${n > 0 ? "+" : ""}${Math.round(n * 100)}%`;
@@ -171,14 +177,16 @@ export function calibers(items: Record<string, Item>): { name: string; rounds: I
   }).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-/** Guns a search means. Every word has to start a word of the name, so "ak 74", "ak74n" and "m4" all work. */
+export const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Whether a text has what was typed, however either is spaced or dashed: "hk417" finds "HK 417". */
+export const has = (text: string, query: string) => plain(text).includes(plain(query));
+/** Guns a search means. Every word has to start at a word of the name and may run on into the next, so "ak 74", "ak74n", "hk417" and "m4" all work. */
 export function gunsNamed(items: Record<string, Item>, query: string): Item[] {
   const words = query.split(/\s+/).map(plain).filter(Boolean);
   if (!words.length) return [];
   return Object.values(items).filter((i) => {
     if (!i.properties?.allowedAmmo?.length || !i.types.includes("gun")) return false;
-    const name = `${i.name} ${i.shortName}`.split(/\s+/).flatMap((w) => [w, ...w.split("-")]).map(plain);
+    const name = [i.name, i.shortName].flatMap((s) => s.split(/[\s-]+/).map((_, n, all) => plain(all.slice(n).join(""))));
     return words.every((w) => name.some((n) => n.startsWith(w)));
   });
 }
@@ -211,7 +219,7 @@ export type Access = { game: Game; docs: Docs; status: Record<string, Status>; a
 
 const unlocked = ({ docs, status }: Access, o: Pick<Offer, "trader" | "minTraderLevel" | "taskUnlock">) =>
   (docs.traders?.[o.trader] ?? 1) >= (o.minTraderLevel ?? 1) && (!o.taskUnlock || status[o.taskUnlock] === "complete");
-const onFlea = (a: Access, i: Item) => (a.any || (a.docs.level ?? 1) >= a.game.flea.minPlayerLevel) && !i.types.includes("noFlea") && fleaPrice(i) > 0;
+export const onFlea = (a: Access, i: Item) => (a.any || (a.docs.level ?? 1) >= a.game.flea.minPlayerLevel) && !i.types.includes("noFlea") && fleaPrice(i) > 0;
 
 /** Trader offers this profile can use first, then by price, and whether the item can be bought at all right now. */
 export function buying(a: Access, i: Item): { offer?: Offer; now: boolean } {
@@ -238,36 +246,46 @@ export function cheapest(a: Access, id: string, barters: Map<string, Barter[]>, 
 export const bestTrader = (i?: Item) => i?.sellToTrader.reduce<Offer | undefined>((a, b) => (a && a.priceRUB >= b.priceRUB ? a : b), undefined);
 
 export type Profit = {
-  craft: Craft; inputs: (Stack & { tool: boolean; source: Source })[]; cost: number; sale: number; fee: number; via: "flea" | "trader"; profit: number; perHour: number;
+  craft: Craft; inputs: (Stack & { tool: boolean; source: Source })[]; cost: number; sale: number; fee: number; via: Sale["via"]; profit: number; perHour: number;
   ready: boolean; priced: boolean;
 };
 
-export function profits(a: Access): Profit[] {
+export const craftable = (a: Access, c: Craft) => (a.docs.hideout?.[c.station] ?? 0) >= c.level && (!c.taskUnlock || a.status[c.taskUnlock] === "complete");
+
+export type Sale = { via: "flea" | "trader" | "none"; trader?: string; gross: number; fee: number; net: number };
+/** The better way to sell, with the flea market's fee taken off. */
+export function sale(a: Access, item: Item | undefined, count = 1): Sale {
+  const best = bestTrader(item), trader = (best?.priceRUB ?? 0) * count;
+  const gross = item && onFlea(a, item) ? fleaPrice(item) * count : 0;
+  const fee = gross ? fleaFee(item!.basePrice, fleaPrice(item), count, a.game.flea) : 0;
+  if (gross - fee > trader) return { via: "flea", gross, fee, net: gross - fee };
+  return { via: trader ? "trader" : "none", trader: best?.trader, gross: trader, fee: 0, net: trader };
+}
+
+/** `only` leaves out crafts before the slow part, which is pricing what goes into them. */
+export function profits(a: Access, only: (c: Craft) => boolean = () => true): Profit[] {
   const speed = 1 - 0.0075 * Math.min(50, a.docs.skill ?? 0);
   const barters = Map.groupBy(a.game.barters, (b) => b.offeredItem.item);
   return a.game.crafts
+    .filter(only)
     .map((craft): Profit => {
       // Tools come back when the craft ends, so they are shown but not charged.
       const inputs = craft.requiredItems.map((r) => ({ ...r, tool: !!r.attributes?.tool, source: cheapest(a, r.item, barters) }));
       const used = inputs.filter((i) => !i.tool);
       const cost = used.reduce((s, i) => s + i.source.cost * i.count, 0);
       const { item: id, count } = craft.productItem;
-      const item = a.game.items[id];
-      const trader = (bestTrader(item)?.priceRUB ?? 0) * count;
-      const gross = item && onFlea(a, item) ? fleaPrice(item) * count : 0;
-      const fee = gross ? fleaFee(item.basePrice, fleaPrice(item), count, a.game.flea) : 0;
-      const flea = gross - fee > trader;
-      const profit = (flea ? gross - fee : trader) - cost;
+      const sold = sale(a, a.game.items[id], count);
+      const profit = sold.net - cost;
       return {
-        craft, inputs, cost, sale: flea ? gross : trader, fee: flea ? fee : 0, via: flea ? "flea" : "trader", profit, perHour: profit / ((craft.duration * speed) / 3600 || 1),
-        ready: (a.docs.hideout?.[craft.station] ?? 0) >= craft.level && (!craft.taskUnlock || a.status[craft.taskUnlock] === "complete"),
-        priced: used.every((i) => i.source.via !== "none") && (gross > 0 || trader > 0),
+        craft, inputs, cost, sale: sold.gross, fee: sold.fee, via: sold.via, profit, perHour: profit / ((craft.duration * speed) / 3600 || 1),
+        ready: craftable(a, craft),
+        priced: used.every((i) => i.source.via !== "none") && sold.net > 0,
       };
     })
     .sort((x, y) => Number(y.priced) - Number(x.priced) || y.perHour - x.perHour);
 }
 
-export type NextTask = { task: Task; score: number; unlocks: number; reasons: string[] };
+export type NextTask = { task: Task; score: number; unlocks: string[]; reasons: string[] };
 
 /** Best tasks to do next, with the reasons behind the order. */
 export function nextTasks(tasks: Record<string, Task>, status: Record<string, Status>): NextTask[] {
@@ -283,24 +301,22 @@ export function nextTasks(tasks: Record<string, Task>, status: Record<string, St
       for (let id = stack.pop(); id; id = stack.pop()) for (const f of followers.get(id) ?? []) if (!seen.has(f) && status[f] !== "complete") seen.add(f), stack.push(f);
       const together = Math.max(0, ...taskMaps(task).map((m) => perMap.get(m)! - 1));
       const reasons: string[] = [];
-      if (seen.size) reasons.push(`Unlocks later tasks: ${seen.size}`);
-      if (task.kappaRequired) reasons.push("Needed for Kappa");
-      if (task.lightkeeperRequired) reasons.push("Needed for Lightkeeper");
-      if (together) reasons.push(`Other tasks on the same map: ${together}`);
-      if (status[task.id] === "active") reasons.push("Already accepted");
-      if (status[task.id] === "unsure") reasons.push("The game has an extra hidden condition here");
+      if (seen.size) reasons.push(`Unlocks ${seen.size}`);
+      if (task.kappaRequired) reasons.push("Kappa");
+      if (task.lightkeeperRequired) reasons.push("Lightkeeper");
+      if (together) reasons.push(`${together} more on this map`);
+      if (status[task.id] === "unsure") reasons.push("May not be offered yet");
       const score = (status[task.id] === "unsure" ? -30 : 0) + seen.size * 2 + (task.kappaRequired ? 12 : 0) + (task.lightkeeperRequired ? 8 : 0) + Math.min(together, 10) + (status[task.id] === "active" ? 6 : 0);
-      return { task, score, unlocks: seen.size, reasons };
+      return { task, score, unlocks: [...seen], reasons };
     })
     .sort((a, b) => b.score - a.score || a.task.minPlayerLevel - b.task.minPlayerLevel);
 }
 
+export const open = (o: Objective, docs: Docs) => (docs.counts?.[o.id] ?? 0) < (o.count ?? 1);
+export const placesOf = (o: Objective, map?: string): Vec[] => [...(o.zones ?? []).filter((z) => z.map === map).map((z) => z.position), ...(o.possibleLocations ?? []).filter((l) => l.map === map).flatMap((l) => l.positions)];
 /** Places on a map where a task still has something to do. */
 export const spots = (t: Task, map: string | undefined, docs: Docs) =>
-  t.objectives
-    .filter((o) => (docs.counts?.[o.id] ?? 0) < (o.count ?? 1))
-    .flatMap((o) => [...(o.zones ?? []).filter((z) => z.map === map).map((z) => z.position), ...(o.possibleLocations ?? []).filter((l) => l.map === map).flatMap((l) => l.positions)])
-    .map((p) => ({ ...p, label: t.name }));
+  t.objectives.filter((o) => open(o, docs)).flatMap((o) => placesOf(o, map).map((p) => ({ ...p, label: t.name, task: t.id, objective: o.id })));
 
 export function taskMaps(t: Task): string[] {
   const ids = new Set<string>(t.map ? [t.map] : []);
@@ -311,4 +327,44 @@ export function taskMaps(t: Task): string[] {
     if (o.maps && o.maps.length <= 3) o.maps.forEach((m) => ids.add(m));
   }
   return [...ids];
+}
+
+/** One way to get an item. `left`: the tasks still to be done for it, the first ones first. */
+export type Way = { via: "trader" | "barter" | "craft" | "flea"; at: string; level: number; have: number; left: string[]; cost?: number; barter?: Barter; craft?: Craft };
+const steps = (w: Way) => Math.max(0, w.level - w.have) * 5 + w.left.length;
+/** Every way to get an item, with what is still missing for it, the nearest first. */
+export function ways({ game, docs, status }: Access, id: string): Way[] {
+  const left = (t?: string | null) => (t && game.tasks[t] ? [...chain(game.tasks, t).reverse(), t].filter((x) => status[x] !== "complete") : []);
+  const offers = (game.items[id]?.buyFromTrader ?? []).map((o): Way => ({ via: "trader", at: o.trader, level: o.minTraderLevel ?? 1, have: docs.traders?.[o.trader] ?? 1, left: left(o.taskUnlock), cost: o.priceRUB }));
+  const swaps = game.barters.filter((b) => b.offeredItem.item === id).map((b): Way => ({ via: "barter", at: b.trader, level: b.minTraderLevel, have: docs.traders?.[b.trader] ?? 1, left: left(b.taskUnlock), barter: b }));
+  const made = game.crafts.filter((c) => c.productItem.item === id).map((c): Way => ({ via: "craft", at: c.station, level: c.level, have: docs.hideout?.[c.station] ?? 0, left: left(c.taskUnlock), craft: c }));
+  const item = game.items[id], flea: Way[] = item && !item.types.includes("noFlea") && fleaPrice(item) ? [{ via: "flea", at: "", level: game.flea.minPlayerLevel, have: docs.level ?? 1, left: [], cost: fleaPrice(item) }] : [];
+  return [...offers, ...swaps, ...made, ...flea].sort((a, b) => steps(a) - steps(b) || (a.cost ?? Infinity) - (b.cost ?? Infinity));
+}
+
+const objectiveMaps = (o: Objective) => [...new Set([...(o.zones ?? []).map((z) => z.map), ...(o.possibleLocations ?? []).map((l) => l.map), ...(o.maps ?? [])])];
+export type Trip = { maps: string[]; tasks: Task[]; whole: Task[] };
+/**
+ * Maps by how many accepted tasks can be moved forward there in one raid. `whole`: tasks that need no other map.
+ * `same` joins maps that are one place, such as day and night Factory.
+ */
+export function trips(tasks: Record<string, Task>, status: Record<string, Status>, docs: Docs, same: (map: string) => string): Trip[] {
+  const out = new Map<string, Trip>();
+  for (const t of Object.values(tasks)) {
+    if (status[t.id] !== "active") continue;
+    const open = t.objectives.filter((o) => (docs.counts?.[o.id] ?? 0) < (o.count ?? 1));
+    // A task tied to one map does not always say so again where it asks for kills or an extract.
+    const at = open.map((o) => { const m = objectiveMaps(o); return m.length || !t.map || !["shoot", "extract"].includes(o.type) ? m : [t.map]; });
+    // As in taskMaps, an objective open on many maps is no reason to pick any of them.
+    const tied = at.filter((m) => m.length <= 3).flat();
+    const here = new Set(tied.map(same));
+    for (const key of here) {
+      const trip = out.get(key) ?? { maps: [], tasks: [], whole: [] };
+      trip.maps = [...new Set([...trip.maps, ...tied.filter((m) => same(m) === key)])];
+      trip.tasks.push(t);
+      if (open.every((o, n) => o.optional || !at[n].length || at[n].some((m) => same(m) === key))) trip.whole.push(t);
+      out.set(key, trip);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.tasks.length - a.tasks.length || b.whole.length - a.whole.length);
 }

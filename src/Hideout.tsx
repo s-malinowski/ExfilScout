@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { profits } from "./logic";
+import { has, profits } from "./logic";
 import { useStore } from "./state";
 import { Stations } from "./Timers";
 import { Icon, rub, span, Counter, Tabs } from "./ui";
@@ -29,9 +29,8 @@ export function Hideout() {
   const running = runs.filter((r) => !r.collected);
   const stars = (docs.stars as string[] | undefined) ?? [];
   const busy = new Set(running.map((r) => game.crafts.find((c) => c.id === r.craft)?.station));
-  const q = query.toLowerCase();
   const shown = rows
-    .filter((r) => (all || r.ready) && (!idle || !busy.has(r.craft.station)) && (!q || [r.craft.productItem, ...r.craft.requiredItems].some((i) => game.items[i.item]?.name.toLowerCase().includes(q))))
+    .filter((r) => (all || r.ready) && (!idle || !busy.has(r.craft.station)) && (!query || [r.craft.productItem, ...r.craft.requiredItems].some((i) => has(game.items[i.item]?.name ?? "", query))))
     .sort((a, b) => Number(stars.includes(b.craft.id)) - Number(stars.includes(a.craft.id)));
   // Crafting skill shortens production by 0.75% a level.
   const time = (s: number) => s * (1 - 0.0075 * Math.min(50, docs.skill ?? 0));
@@ -42,17 +41,17 @@ export function Hideout() {
     <section className="page">
       <header className="tools">
         <Tabs label="View" value={tab} onChange={setTab} options={[["crafts", "Crafts"], ["stations", "Stations"]]} />
-        {tab === "crafts" && <><input type="search" placeholder="Product or ingredient" value={query} onChange={(e) => setQuery(e.target.value)} /><button aria-pressed={all} onClick={() => setAll(!all)}>Include unavailable</button><button aria-pressed={idle} onClick={() => setIdle(!idle)}>Idle stations only</button><label>Crafting skill <input type="number" min={0} max={50} value={docs.skill ?? 0} onChange={(e) => setDoc("skill", Math.min(50, Math.max(0, Number(e.target.value) || 0)))} /></label></>}
+        {tab === "crafts" && <><input type="search" placeholder="Product or ingredient" value={query} onChange={(e) => setQuery(e.target.value)} /><button aria-pressed={all} onClick={() => setAll(!all)}>Show locked</button><button aria-pressed={idle} onClick={() => setIdle(!idle)}>Idle only</button><label>Crafting skill <input type="number" min={0} max={50} value={docs.skill ?? 0} onChange={(e) => setDoc("skill", Math.min(50, Math.max(0, Number(e.target.value) || 0)))} /></label></>}
       </header>
       {tab === "crafts" && <Stations now={now} />}
-      {tab === "stations" && !Object.keys(docs.hideout ?? {}).length && <p className="note">The game does not log your hideout. Set the level you built on each station once.</p>}
+      {tab === "stations" && !Object.keys(docs.hideout ?? {}).length && <p className="note">Set each station once, the game does not log it.</p>}
       {running.length > 0 && <div className="tiles">{running.map((r) => {
         const c = game.crafts.find((x) => x.id === r.craft);
         const done = now >= r.end;
         return <div key={r.id} className={`tile ${done ? "ready" : ""}`}><small>{c && game.stations[c.station]?.name}</small><strong>{c && game.items[c.productItem.item]?.name}</strong><span>{done ? "Ready to collect" : `${span((r.end - now) / 1000)} left`}</span>
           <span><button onClick={() => setDoc("runs", runs.map((x) => (x.id === r.id ? { ...x, collected: Date.now() } : x)))} disabled={!done}>Collected</button> <button onClick={() => setDoc("runs", runs.filter((x) => x.id !== r.id))}>Cancel</button></span></div>;
       })}</div>}
-      {tab === "crafts" && !shown.length && <p className="empty">No crafts match. Set your built levels under Stations, or tick Include unavailable.</p>}
+      {tab === "crafts" && !shown.length && <p className="empty">Nothing matches. Are your levels set under Stations?</p>}
       {tab === "crafts" ? (
         <table className="crafts">
           <thead><tr><th /><th>Product</th><th>Station</th><th>Time</th><th>Cost</th><th>Sale</th><th>Profit</th><th>Per hour</th><th /></tr></thead>
@@ -72,16 +71,16 @@ export function Hideout() {
             <div key={s.id} className={station === s.id ? "on" : ""}><button aria-pressed={station === s.id} onClick={() => setStation(s.id)}><img src={s.imageLink} alt="" width={44} height={44} /><span>{s.name}</span></button><Counter label={`${s.name} level`} value={level(s.id)} max={s.levels.length} onChange={(n) => setDoc("hideout", { ...docs.hideout, [s.id]: n })} /></div>
           ))}</div>
           <aside>
-            {!picked ? <p className="empty">Pick a station and set its level.</p> : <>
+            {!picked ? <p className="empty">Pick a station.</p> : <>
               <h2>{picked.name}</h2>
               <label>Built level <select value={level(picked.id)} onChange={(e) => setDoc("hideout", { ...docs.hideout, [picked.id]: Number(e.target.value) })}>{[0, ...picked.levels.map((l) => l.level)].map((l) => <option key={l}>{l}</option>)}</select></label>
-              {next ? <><h4>For level {next.level}, build time {span(next.constructionTime)}</h4><ul>
+              {next ? <><h4>Level {next.level}, {span(next.constructionTime)}</h4><ul>
                 {next.itemRequirements.map((r, i) => <li key={i}>{game.items[r.item]?.name} × {r.count.toLocaleString("en-GB")}{!!r.attributes?.foundInRaid && <em> found in raid</em>}</li>)}
                 {next.stationLevelRequirements.map((r) => <li key={r.station} className={level(r.station) >= r.level ? "done" : ""}>{game.stations[r.station]?.name} {r.level}</li>)}
                 {next.traderRequirements.map((r, i) => <li key={i}>{game.traders[r.trader]?.name}, level {r.value ?? r.level}</li>)}
                 {next.skillRequirements.map((r, i) => <li key={i}>{r.skill ?? r.name} {r.level}</li>)}
               </ul></> : <p>Fully upgraded.</p>}
-              <h4>Active bonuses across the hideout</h4>
+              <h4>Active bonuses</h4>
               <ul>{[...Map.groupBy(Object.values(game.stations).flatMap((s) => s.levels.filter((l) => l.level <= level(s.id)).flatMap((l) => l.bonuses)), (b) => b.name)].map(([name, b]) => <li key={name}>{name}{b[0].type !== "StashSize" && b.some((x) => x.value) && `: ${+b.reduce((s, x) => s + x.value, 0).toFixed(2)}`}</li>)}</ul>
             </>}
           </aside>

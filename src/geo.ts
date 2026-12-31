@@ -49,3 +49,15 @@ export const zoomFor = (def: MapDef, metres: number, pixels: number) => Math.log
 export const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Compass-style bearing in degrees, in the same convention as the player's yaw. */
 export const bearing = (a: Vec, b: Vec) => ((Math.atan2(b.x - a.x, b.z - a.z) * 180) / Math.PI + 360) % 360;
+
+/** The map drawing, made safe to put into the page. */
+export async function drawing(def: MapDef): Promise<SVGElement | null> {
+  if (!def.svgPath) return null;
+  const r = await fetch(def.svgPath);
+  if (!r.ok) throw new Error(`Map: ${r.status}`);
+  const svg = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
+  if (svg.nodeName !== "svg") throw new Error("Map: invalid file");
+  svg.querySelectorAll("script,foreignObject").forEach((n) => n.remove());
+  for (const el of [svg, ...svg.querySelectorAll("*")]) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+  return document.importNode(svg, true) as unknown as SVGElement;
+}

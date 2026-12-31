@@ -118,3 +118,79 @@ export function matchItem<T extends Named>(items: T[], lines: Word[][]): T[] {
   const far = all.filter((s) => s.text.length > 5 && full.has(s.text) && !short.has(s.text)).sort((a, b) => away(a) - away(b));
   return far.length ? full.get(far[0].text)! : [];
 }
+
+/** An item seen in a grid: the right and top edge of its cell, in cells from the corner of the screen. No items found means its name could not be read. `fir`: the item has the found-in-raid tick. */
+export type Spot<T> = { x: number; y: number; found: T[]; fir: boolean };
+const LOOKALIKE = ["0cdqeag96", "1t7j4", "b86s5e3", "pfr", "nmhu", "vwy", "2z", "gq9y", "kxh"];
+const twin = (a: string, b: string) => LOOKALIKE.some((l) => l.includes(a) && l.includes(b));
+/** How far a reading is from a name: a letter the small font mixes up counts less than a wrong one. */
+function gap(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, n) => n);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : twin(a[i - 1], b[j - 1]) ? 0.35 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+const apart = (a: number, b: number) => Math.abs(a - b - Math.round(a - b));
+
+/** Every item on a picture of the whole screen, by the short names in the top right corners of their cells. `ticks`: the right edge and bottom of the cells with a found-in-raid tick. */
+export function matchGrid<T extends Named>(items: T[], lines: Word[][], ticks: [number, number][] = []): Spot<T>[] {
+  const { short } = index(items);
+  const edge = (w: Word) => ({ r: w.x + w.w + 0.03, t: w.y - 0.04 });
+  // Names read without a mistake show where the grids are: their cells are a whole number of cells apart.
+  let left = lines.flatMap((l) => spans(l).filter((s) => s.text.length > 2 && /[a-z]/.test(s.text) && short.has(s.text)).map((s) => ({ r: s.x1 + 0.03, t: s.y0 - 0.04 })));
+  const grids: { r: number; t: number }[] = [];
+  while (left.length) {
+    const near = left.map((a) => left.filter((b) => apart(a.r, b.r) < 0.04 && apart(a.t, b.t) < 0.03)).sort((a, b) => b.length - a.length)[0];
+    // Every name is read twice, so this is four items. Buttons and tabs also line up, but not so many of them.
+    if (near.length < 7) break;
+    const [a] = near, mean = (k: "r" | "t") => a[k] + near.reduce((n, b) => n + (b[k] - a[k] - Math.round(b[k] - a[k])), 0) / near.length;
+    grids.push({ r: mean("r"), t: mean("t") });
+    left = left.filter((b) => !near.includes(b));
+  }
+  const cells = new Map<string, { g: number; cx: number; cy: number; x: number; y: number; texts: string[] }>();
+  for (const line of lines) {
+    const row = [...line].sort((a, b) => a.x - b.x);
+    const home = row.map((w) => { const e = edge(w); return grids.findIndex((g) => apart(e.r, g.r) < 0.05 && apart(e.t, g.t) < 0.04); });
+    row.forEach((w, n) => {
+      if (home[n] < 0) return;
+      const g = grids[home[n]], e = edge(w), cx = Math.round(e.r - g.r), cy = Math.round(e.t - g.t), id = `${home[n]}:${cx}:${cy}`;
+      let from = n;
+      while (from > 0 && home[from - 1] < 0 && row[from].x - row[from - 1].x - row[from - 1].w < 0.15 && Math.abs(row[from].y - row[from - 1].y) < 0.05) from--;
+      const text = span(row.slice(from, n + 1)).text;
+      if (text.length < 2 || !/[a-z]/.test(text)) return;
+      const cell = cells.get(id) ?? { g: home[n], cx, cy, x: g.r + cx, y: g.t + cy, texts: [] };
+      cell.texts.push(text);
+      cells.set(id, cell);
+    });
+  }
+  const read = (texts: string[]): T[] => {
+    const longest = Math.max(...texts.map((t) => t.length));
+    // One of the two readings can lose the first letters: "Cord" is not the "PCord" the other one saw.
+    const exact = texts.filter((t) => short.has(t) && t.length > longest - 1);
+    if (exact.length) return short.get(exact[0])!;
+    let best: T[] = [], cost = Infinity, second = Infinity;
+    for (const [k, found] of short) {
+      const c = Math.min(...texts.filter((t) => t.length > longest - 2 && Math.abs(k.length - t.length) < 2).map((t) => gap(t, k)));
+      if (c < cost) (second = cost), (cost = c), (best = found);
+      else if (c < second) second = c;
+    }
+    return cost <= (longest < 5 ? 0.4 : 0.25 * longest) && cost < 1.5 && second - cost > 0.3 ? best : [];
+  };
+  const all = [...cells.values()], seen = new Map<string, T[]>();
+  return all.map((c) => {
+    const key = c.texts.join(" ");
+    if (!seen.has(key)) seen.set(key, read(c.texts));
+    const found = seen.get(key)!;
+    // An item cannot reach over the name of another one.
+    const free = (w: number, h: number) => !all.some((o) => o !== c && o.g === c.g && o.cx > c.cx - w && o.cx <= c.cx && o.cy >= c.cy && o.cy < c.cy + h);
+    const fit = found.filter((i) => i.types.includes("gun") || free(i.width, i.height) || free(i.height, i.width));
+    // A tick is in the bottom right corner, so it belongs to the nearest name above it. How long a gun is depends on its parts.
+    const next = Math.min(6, ...all.filter((o) => o.g === c.g && o.cx === c.cx && o.cy > c.cy).map((o) => o.cy - c.cy));
+    const long = fit.length ? Math.max(...fit.map((i) => (i.types.includes("gun") ? 6 : Math.max(i.width, i.height)))) : 1;
+    const fir = ticks.some(([x, y]) => Math.abs(x - c.x) < 0.1 && Math.abs(y - c.y - Math.round(y - c.y)) < 0.1 && Math.round(y - c.y) >= 1 && Math.round(y - c.y) <= Math.min(next, long));
+    return { x: c.x, y: c.y, found: fit, fir };
+  });
+}

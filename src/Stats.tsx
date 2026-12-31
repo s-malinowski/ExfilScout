@@ -30,7 +30,7 @@ export function Stats() {
   const chart = (rows: { at: string }[]) => {
     const w = [...Map.groupBy([...rows].sort((a, b) => a.at.localeCompare(b.at)), (r) => week(r.at))].slice(-12);
     const top = Math.max(1, ...w.map((x) => x[1].length));
-    return w.length ? <div className="chart">{w.map(([k, v]) => <div key={k} title={`${k}: ${v.length}`}><b>{v.length}</b><i style={{ height: `${(v.length / top) * 100}%` }} /><small>{k}</small></div>)}</div> : <p className="empty">Fills in after the first log entry.</p>;
+    return w.length ? <div className="chart">{w.map(([k, v]) => <div key={k} title={`${k}: ${v.length}`}><b>{v.length}</b><i style={{ height: `${(v.length / top) * 100}%` }} /><small>{k}</small></div>)}</div> : <p className="empty">Nothing yet.</p>;
   };
   const fir = needs(game, status, docs).filter((n) => n.source === "hideout" && n.fir);
   const picture = async () => {
@@ -52,7 +52,7 @@ export function Stats() {
   };
   return (
     <section className="page">
-      <header className="tools"><h2>What to do next</h2><button onClick={() => void guard(picture())}>Save progress as a picture</button></header>
+      <header className="tools"><h2>What to do next</h2><button onClick={() => void guard(picture())}>Save as picture</button></header>
       <div className="tiles">{picks.map((p) => <div key={p.task.id} className="tile"><small>{game.traders[p.task.trader]?.name}</small><strong>{p.task.name}</strong><Badge s={status[p.task.id]} /><ul>{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul></div>)}</div>
       <h2>Progress</h2>
       <ul className="bars">{group("All tasks", tasks)}{group("Kappa", tasks.filter((t) => t.kappaRequired))}{tasks.some((t) => t.lightkeeperRequired) && group("Lightkeeper", tasks.filter((t) => t.lightkeeperRequired))}{Object.values(game.traders).map((t) => [t, tasks.filter((x) => x.trader === t.id)] as const).filter(([, l]) => l.length).map(([t, l]) => group(t.name, l))}</ul>
@@ -61,9 +61,9 @@ export function Stats() {
         <div><h2>Raids per week</h2>{chart(live)}</div>
       </div>
       <h2>Economy</h2>
-      <div className="tiles"><Tile label="XP from tasks" value={finished.reduce((s, t) => s + t.experience, 0).toLocaleString("en-GB")} /><Tile label="Roubles from tasks" value={rub(money)} /><Tile label="Craft profit" value={rub(runs.reduce((s, r) => s + r.profit, 0))} /><Tile label="Crafts collected" value={runs.length} /><Tile label="Found-in-raid items left for hideout" value={fir.reduce((s, n) => s + n.left, 0)} /></div>
+      <div className="tiles"><Tile label="XP from tasks" value={finished.reduce((s, t) => s + t.experience, 0).toLocaleString("en-GB")} /><Tile label="Roubles from tasks" value={rub(money)} /><Tile label="Craft profit" value={rub(runs.reduce((s, r) => s + r.profit, 0))} /><Tile label="Crafts collected" value={runs.length} /><Tile label="FIR items for hideout" value={fir.reduce((s, n) => s + n.left, 0)} /></div>
       <h2>Raids</h2>
-      <div className="tiles"><Tile label="Total" value={live.length} /><Tile label="Most played map" value={perMap[0] ? (mapOf(perMap[0][0])?.name ?? perMap[0][0]) : "none"}>{perMap[0] && <span>Open tasks there: {open(perMap[0][0])}</span>}</Tile><Tile label="Busiest day" value={days[0] ? `${days[0][0]} (${days[0][1].length})` : "none"} /></div>
+      <div className="tiles"><Tile label="Total" value={live.length} /><Tile label="Most played map" value={perMap[0] ? (mapOf(perMap[0][0])?.name ?? perMap[0][0]) : "none"}>{perMap[0] && <span>{open(perMap[0][0])} open tasks</span>}</Tile><Tile label="Busiest day" value={days[0] ? `${days[0][0]} (${days[0][1].length})` : "none"} /></div>
       <table><thead><tr><th>Date</th><th>Map</th><th>Length</th><th /></tr></thead><tbody>{raids.slice(0, 100).map((r) => (
         <tr key={r.raid_id} className={r.hidden ? "off" : ""}><td>{r.at.slice(0, 16)}</td><td>{mapOf(r.location)?.name ?? r.location}</td><td>{r.ended_at ? `${Math.round((Date.parse(r.ended_at.replace(" ", "T")) - Date.parse(r.at.replace(" ", "T"))) / 60000)} min` : ""}</td><td><button onClick={() => void guard(invoke("hide_raid", { profile: profile.id, raid: r.raid_id, hidden: !r.hidden }).then(reload))}>{r.hidden ? "Restore" : "Remove"}</button></td></tr>
       ))}</tbody></table>

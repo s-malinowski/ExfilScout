@@ -38,8 +38,7 @@ export function PhoneLink() {
     setQr(await QRCode.toDataURL(`http://${host}/?view=phone#${key}`, { margin: 2, width: 360 }));
   };
   return <>
-    <p>Shows your live map in the phone's browser. Both devices need to be on the same network, and Windows may ask you to allow access once.</p>
-    <button onClick={() => void share()}>Show QR code</button>
+    <div className="field"><button onClick={() => void share()}>Show QR code</button></div>
     {qr && <><img className="qr" src={qr} alt="QR code with the phone map link" /><small>Anyone with this link can see your map until you close ExfilScout.</small></>}
   </>;
 }

@@ -1,11 +1,12 @@
 import { openUrl } from "./open";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Objective, Task } from "./data";
-import { chain, spots, taskMaps, type Status } from "./logic";
+import { GuideView } from "./Guide";
+import { chain, has, spots, taskMaps, type Status } from "./logic";
 import { useStore } from "./state";
 import { Badge, Bar, Counter, Face, rub, STATUS, Tabs } from "./ui";
 
-export function Objectives({ task }: { task: Task }) {
+export function Objectives({ task, onBuild }: { task: Task; onBuild?: (o: Objective) => void }) {
   const { docs, setCount } = useStore();
   const done = (o: Objective) => docs.counts?.[o.id] ?? 0;
   return (
@@ -16,7 +17,7 @@ export function Objectives({ task }: { task: Task }) {
           <li key={o.id} className={done(o) >= max ? "done" : ""}>
             {max > 1 ? <Counter label={o.description} value={done(o)} max={max} onChange={(n) => setCount(o.id, n)} />
               : <input type="checkbox" aria-label={o.description} checked={done(o) >= 1} onChange={(e) => setCount(o.id, e.target.checked ? 1 : 0)} />}
-            <span>{o.description}{o.optional && <em> (optional)</em>}{o.foundInRaid && <em> (found in raid)</em>}</span>
+            <span>{o.description}{o.optional && <em> (optional)</em>}{o.foundInRaid && <em> (found in raid)</em>}{onBuild && o.type === "buildWeapon" && <button className="link" onClick={() => onBuild(o)}>Build it for me</button>}</span>
           </li>
         );
       })}
@@ -28,26 +29,27 @@ export function StateSelect({ task }: { task: Task }) {
   const { quests, setQuest } = useStore();
   return (
     <select aria-label={`State of task ${task.name}`} value={quests[task.id]?.state ?? ""} onChange={(e) => void setQuest(task.id, e.target.value || null)}>
-      <option value="">Work out automatically</option>
+      <option value="">Automatic</option>
       {(["active", "complete", "failed", "locked"] as const).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
     </select>
   );
 }
 
-export function Quests({ onMap }: { onMap: () => void }) {
-  const { game, status, docs, setDoc, setQuest, setMap, setTarget } = useStore();
+export function Quests({ onMap, onBuild }: { onMap: () => void; onBuild: (o: Objective) => void }) {
+  const { game, status, docs, setDoc, setQuest, setMap, setTarget, wanted, openTask } = useStore();
   const [trader, setTrader] = useState("");
-  const [show, setShow] = useState<"" | Status>("active");
+  const [show, setShow] = useState<"" | Status>(wanted ? (status[wanted] ?? "") : "active");
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<"" | "kappaRequired" | "lightkeeperRequired">("");
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState(wanted);
+  const [reading, setReading] = useState<string>();
+  useEffect(() => () => openTask(undefined), [openTask]);
   const matching = useMemo(() => {
     if (!game) return [];
-    const q = query.trim().toLowerCase();
     // The search also matches items a task needs or gives.
     const names = (t: Task) => [t.name, ...t.objectives.flatMap((o) => [o.description, ...(o.items && o.items.length < 12 ? o.items : []).map((i) => game.items[i]?.name ?? "")]), ...t.finishRewards.items.map((r) => game.items[r.item]?.name ?? "")];
     return Object.values(game.tasks)
-      .filter((t) => (!only || t[only]) && (!q || names(t).some((n) => n.toLowerCase().includes(q))))
+      .filter((t) => (!only || t[only]) && (!query.trim() || names(t).some((n) => has(n, query))))
       .sort((a, b) => depth(game.tasks, a.id) - depth(game.tasks, b.id) || a.minPlayerLevel - b.minPlayerLevel || a.name.localeCompare(b.name));
   }, [game, query, only]);
   if (!game) return null;
@@ -75,7 +77,7 @@ export function Quests({ onMap }: { onMap: () => void }) {
           <input type="search" placeholder="Task or item" value={query} onChange={(e) => setQuery(e.target.value)} />
           <select aria-label="Goal" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="">Any goal</option><option value="kappaRequired">Kappa</option><option value="lightkeeperRequired">Lightkeeper</option></select>
         </header>
-        {show === "unsure" && <p className="note">The game checks something extra for these tasks that it never writes to its logs, so they may not be offered to you yet.</p>}
+        {show === "unsure" && <p className="note">The game may not offer these yet.</p>}
         <ul className="list">
           {list.map((t) => (
             <li key={t.id}><button className={`node ${status[t.id]}`} aria-pressed={task?.id === t.id} onClick={() => setPicked(t.id)}>
@@ -86,21 +88,22 @@ export function Quests({ onMap }: { onMap: () => void }) {
               {!show && <Badge s={status[t.id]} />}
             </button></li>
           ))}
-          {!list.length && <li className="empty">No tasks here. Try another state or clear the search.</li>}
+          {!list.length && <li className="empty">No tasks here.</li>}
         </ul>
       </div>
       <aside>
-        {!task ? <p className="empty">Pick a task to see its objectives, rewards and the path to it.</p> : (
+        {!task ? <p className="empty">Pick a task.</p> : (
           <>
             <header className="who"><Face trader={game.traders[task.trader]} size={48} /><div><h2>{task.name}</h2><small>{game.traders[task.trader]?.name}{task.minPlayerLevel > 1 ? `, from level ${task.minPlayerLevel}` : ""}</small></div><Badge s={status[task.id]} /></header>
             <div className="field">
               {status[task.id] === "active" ? <button className="main" onClick={() => void setQuest(task.id, "complete")}>Mark completed</button> : <button className="main" onClick={() => void setQuest(task.id, "active")}>Mark active</button>}
               {place && <button onClick={() => (setMap(place.normalizedName), setTarget(spots(task, place.id, docs)), onMap())}>Show on {place.name}</button>}
-              {status[task.id] === "active" && place && <button onClick={() => setDoc("hiddenTasks", docs.hiddenTasks?.includes(task.id) ? docs.hiddenTasks.filter((t) => t !== task.id) : [...(docs.hiddenTasks ?? []), task.id])}>{docs.hiddenTasks?.includes(task.id) ? "Unhide on the map" : "Hide on the map"}</button>}
-              {task.wikiLink && <button onClick={() => openUrl(task.wikiLink!)}>Open wiki</button>}
+              {status[task.id] === "active" && place && <button onClick={() => setDoc("hiddenTasks", docs.hiddenTasks?.includes(task.id) ? docs.hiddenTasks.filter((t) => t !== task.id) : [...(docs.hiddenTasks ?? []), task.id])}>{docs.hiddenTasks?.includes(task.id) ? "Show on map" : "Hide on map"}</button>}
+              {reading !== task.id && <><button onClick={() => setReading(task.id)}>Guide</button>{task.wikiLink && <button onClick={() => openUrl(task.wikiLink!)}>Wiki</button>}</>}
             </div>
             <h4>Objectives</h4>
-            <Objectives task={task} />
+            <Objectives task={task} onBuild={onBuild} />
+            {reading === task.id && <><h4>Guide</h4><GuideView key={task.id} task={task} /></>}
             {task.neededKeys.length > 0 && <><h4>Keys</h4><ul>{[...new Set(task.neededKeys.flatMap((k) => k.keys ?? []))].map((k) => <li key={k}>{game.items[k]?.name}{docs.owned?.[k] ? <em> owned</em> : ""}</li>)}</ul></>}
             <h4>Rewards</h4>
             <ul><li>{task.experience.toLocaleString("en-GB")} XP</li>{task.finishRewards.traderStanding.map((r) => <li key={r.trader}>{game.traders[r.trader]?.name} {r.standing > 0 ? "+" : ""}{r.standing}</li>)}{task.finishRewards.items.map((r, i) => <li key={i}>{game.items[r.item]?.shortName === "RUB" ? rub(r.count) : `${game.items[r.item]?.name} × ${r.count}`}</li>)}</ul>

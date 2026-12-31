@@ -9,15 +9,25 @@ Made in spare time. Game patches can break parts of it until they are updated.
 ## What it does
 
 - **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
-- **Guide me**: rings the spots of a task on the map and shows the way and the distance.
+- **Guide me**: rings the spots of a task on the map and shows the way and the distance. On Customs the way leads around walls and buildings, up stairs, and past locked rooms and mines, and says which key a door needs. Other maps show a straight line until you switch ways on under Layers.
+- **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. After your first screenshot in the raid the order starts from where you are.
+- **Guides**: steps and pictures for a task from the Escape from Tarkov Wiki, matched to its objectives. They open when you click a task spot, in the plan, on the Tasks page, and over the minimap. A guide is downloaded when you open it or start a plan with its task, and then stays on your computer.
 - **Bring**: before a raid, pick the map and see which markers, items, keys and gear your accepted tasks need there.
 - **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
 - **Tasks**: reads accepted, finished and failed tasks from the game logs. Regular, PvE and seasonal characters are kept apart.
-- **Price check**: point at an item and press a key, or just hover. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration, damage and bleeding.
-- **Ammo**: every round by caliber, with penetration, damage, bleeding and where to buy it. Search by round, caliber or gun, filter by penetration, bleeding or what you can buy now, and click a column to sort.
-- **Guns**: swap parts and see ergonomics, recoil, weight and price change, or let the app find the best build for less recoil, better ergonomics or the lowest price, within your budget and from parts you can buy. A limit on what one point may cost keeps out parts that are dear for what they add. Parts you like can be kept, and builds saved.
+- **Price check**: point at an item and press a key, or just hover. Tells you to keep, use or sell it and why: tasks and hideout levels now and later, found in raid, keys, crafts and barters worth more than the sale. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration, damage and bleeding.
+- **Ammo**: every round by caliber, with penetration, damage, bleeding and where to buy it. Search by round, caliber or gun, filter by the armor class it goes through (a rule of thumb), bleeding or what you can buy now, and click a column to sort.
+- **Guns**: say what the gun should do (armor class, full auto, zoom, silencer, magazine, budget) and get the guns that can, each with its cheapest build and round. Then swap parts and see ergonomics, recoil, weight and price change, or let the app find the best build for less recoil, better ergonomics or the lowest price, within your budget and from parts you can buy. The build follows every choice you make, and a list shows what each step up in price gives and what every extra point costs. Parts you like can be kept, and builds saved.
+- **Guns for tasks**: Gunsmith and other tasks that want a certain gun get a build that meets every demand, as cheap as the app can find, with a checklist and a shopping list. If parts are still locked, it shows what is left to do for each.
+- **Build codes**: copy a gun as a short text and send it to a friend, who pastes it on the Guns page.
+- **Gear**: body armor priced with the plates it needs, helmets and headsets side by side. Put a set together and see what cannot be worn at once, how far you hear, what it weighs and costs.
+- **How to get it**: click a locked offer to see the trader level, tasks, barter or craft that opens it.
+- **Keep or sell**: open your stash, a case or the stash search and press Alt+S. Every item gets a mark: keep (a task, the hideout or a key you still need, and how many), sell (where and for how much), or check when the name could mean two things. It looks for the found-in-raid tick as well, so flea market prices are only shown for items you can list there. It reads the picture again after you scroll.
+- **Where to go**: maps ranked by how many of your accepted tasks you can move forward there in one raid.
 - **Notifications**: Windows tells you when a craft or a timer ends, but never during a raid.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
+
+![A gun in the builder with its parts, the best build for less recoil and the price ladder](docs/guns.png)
 
 | Price check | Minimap | Compass |
 |---|---|---|
@@ -25,11 +35,11 @@ Made in spare time. Game patches can break parts of it until they are updated.
 
 ## Is it safe?
 
-ExfilScout reads the log files and screenshots the game writes to disk. The price check takes a small picture of the screen around the cursor and reads it with Windows text recognition; the picture is not saved or sent. The app never touches game memory, network traffic or game files.
+ExfilScout reads the log files and screenshots the game writes to disk. The price check takes a small picture of the screen around the cursor and reads it with Windows text recognition; the picture is not saved or sent. Marking your stash with Alt+S does the same with the whole screen, only while the marks are on. The app never touches game memory, network traffic or game files.
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
-The app downloads game data from json.tarkov.dev and maps from tarkov.dev, and asks GitHub for a new version. Your progress stays on your computer.
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer.
 
 ## First run
 
@@ -51,8 +61,11 @@ All of them can be changed in Settings.
 | Key | Action |
 |---|---|
 | Alt+D | Check the price of the item under the cursor |
+| Alt+S | Mark what to keep and what to sell in the stash |
 | Ctrl+Alt+M, Ctrl+Alt+C | Show or hide the minimap, the compass |
 | Ctrl+Alt+E | Guide to the next extract |
+| Ctrl+Alt+G | Guide to the current goal over the minimap, next page, close |
+| Ctrl+Alt+N | Skip to the next stop of the raid plan |
 | Ctrl+Alt+=, Ctrl+Alt+- | Zoom the map in, out |
 | Ctrl+Alt+L | Lock overlays, so clicks reach the game |
 | Ctrl+Alt+F | Fade overlays |
@@ -65,6 +78,10 @@ Hold Alt and drag to move an overlay. Alt + right click on the map or minimap ma
 - Your position updates only when you take a screenshot. The game does not report it any other way.
 - The game does not log your level, trader levels or hideout, so you set them by hand.
 - The price check reads English item names only. A few items with very small or unusual names are not recognised.
+- Ways on foot are read from the map drawing, which has no heights and leaves out some doors, fences and rooms. An entrance the drawing does not show can be a few metres off. Under Layers you can add walls, openings and dangerous places, share them as text, and list places without a known way. Only Customs was checked in detail; Labs, Labyrinth and Icebreaker have no drawing.
+- The price check cannot see whether an item was found in raid, so it only reminds you when that matters.
+- The game does not tell which extracts you have. Check them at the start of the raid and pick another way out in the plan if needed.
+- Pictures are matched to objectives by their captions. What does not fit one objective is shown for the whole task, and some tasks have no guide on the wiki.
 - The BTR route is not tracked; you can note the stop where you saw it.
 - Bring does not list items that only the game calls quest items, or a choice the task leaves to you.
 - Task data comes from tarkov.dev, so tasks added in the last few days can be missing. The app says when you have one.

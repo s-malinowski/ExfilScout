@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
-import type { Item, Trader } from "./data";
-import type { Status } from "./logic";
+import { Component, useState, type ReactNode } from "react";
+import type { Game, Item, Trader } from "./data";
+import { note } from "./report";
+import { pierces, type Source, type Status } from "./logic";
 
 export const rub = (n: number) => `${Math.round(n).toLocaleString("en-GB")} ₽`;
 export const span = (s: number) => {
@@ -18,6 +19,14 @@ export const Counter = ({ value, max, onChange, label }: { value: number; max?: 
     <button aria-label="More" disabled={max !== undefined && value >= max} onClick={() => onChange(value + 1)}>+</button>
   </span>
 );
+const GLYPHS = {
+  shield: "M8 1.8 13.2 3.6V8c0 3-2.2 5.2-5.2 6.4C5 13.2 2.8 11 2.8 8V3.6Z", drop: "M8 1.8c2.6 3.3 4.1 5.6 4.1 7.8a4.1 4.1 0 0 1-8.2 0C3.9 7.400 5.400 5.100 8 1.8Z", cart: "M1.500 2.500h2l1.700 7.500h7l1.500-5.300H4.200M6 13.200h.01M11.500 13.200h.01",
+  lock: "M3.500 7.200h9v6.300h-9ZM5.300 7.200V5a2.700 2.700 0 0 1 5.400 0v2.200", auto: "M2 13V5.500L3.300 3l1.300 2.500V13ZM6.700 13V5.500L8 3l1.300 2.500V13ZM11.400 13V5.500L12.700 3 14 5.500V13Z", silencer: "M1.500 5.500h9.500v5H1.500ZM11 7h3.500v2H11M4.500 5.500v5M7.500 5.500v5",
+};
+/** A small picture that stands in for words. What it belongs to carries the name or title. */
+export const Glyph = ({ n }: { n: keyof typeof GLYPHS }) => <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={GLYPHS[n]} /></svg>;
+/** Longer explanations wait behind a question mark, for the mouse and the keyboard. */
+export const Info = ({ text }: { text: string }) => <span className="info" tabIndex={0} role="note" aria-label={text} data-tip={text}>?</span>;
 /** One choice out of a few, with an optional count on each. */
 export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string, number?][]; onChange: (v: T) => void }) {
   return <div className="tabs" role="group" aria-label={label}>{options.map(([k, name, n]) => <button key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}{n !== undefined && <small>{n}</small>}</button>)}</div>;
@@ -25,3 +34,27 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
 export const Face = ({ trader, size = 32 }: { trader?: Trader; size?: number }) => <img className="face" src={trader?.imageLink} width={size} height={size} alt="" loading="lazy" />;
 export const Bar = ({ value, max }: { value: number; max: number }) => <progress value={value} max={max || 1} />;
 export const Tile = ({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) => <div className="tile"><small>{label}</small><strong>{value}</strong>{children}</div>;
+export const where = (game: Game, s: Source) => (s.via === "none" ? "not sold" : s.via === "flea" ? "Flea market" : `${game.traders[s.trader!]?.name} ${s.level}${s.via === "barter" ? ", barter" : ""}`);
+/** Puts a text on the clipboard and says so. If Windows refuses, the text shows up to be copied by hand. */
+export function Copy({ text, label, title, onCopy }: { text: () => string | Promise<string>; label: string; title?: string; onCopy?: () => void }) {
+  const [state, setState] = useState<{ done?: boolean; text?: string }>({});
+  const copy = async () => {
+    const t = await text();
+    try { await navigator.clipboard.writeText(t); setState({ done: true }); setTimeout(() => setState({}), 2500); } catch { setState({ text: t }); }
+    onCopy?.();
+  };
+  return <><button type="button" title={title} onClick={() => void copy()}>{state.done ? "Copied ✓" : label}</button>{state.text && <textarea readOnly aria-label={label} value={state.text} onFocus={(e) => e.target.select()} />}</>;
+}
+/** An error while drawing leaves React with an empty window. This says so instead, and lets you go on. */
+export class Safe extends Component<{ children: ReactNode; report: () => Promise<string> }, { broken?: boolean }> {
+  state: { broken?: boolean } = {};
+  static getDerivedStateFromError() { return { broken: true }; }
+  componentDidCatch(error: unknown) { note(error); }
+  render() {
+    return this.state.broken ? <section className="page broken" role="alert"><h1>This page stopped working</h1><p>Your progress is saved. Open another page, or start the window again.</p>
+      <div className="field"><button className="main" onClick={() => location.reload()}>Start again</button><Copy label="Copy a problem report" text={this.props.report} /></div></section> : this.props.children;
+  }
+}
+const HOLDS = ["stopped", "sometimes goes through", "usually goes through"];
+/** Armor classes 2 to 6, lit by how well a round gets through. */
+export const Classes = ({ round }: { round: Item }) => <span className="classes">{[2, 3, 4, 5, 6].map((c) => { const p = pierces(round, c); return <i key={c} className={`p${p}`} title={`Armor class ${c}: ${HOLDS[p]}`}>{c}</i>; })}</span>;

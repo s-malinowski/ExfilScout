@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
-import { addSeason, SEASON } from "./season.ts";
-import { gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll } from "./logic.ts";
+import { addSeason, SEASON, seasonFlea } from "./season.ts";
+import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll, trips, ways } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -76,6 +76,13 @@ test("barters that can be made now come first", () => {
   assert.deepEqual(found.map((f) => [f.barter.id, f.count, f.open]), [["near", 3, true], ["far", 3, false]]);
 });
 
+test("the season market opens by itself once players sell, with euros turned into rubles", () => {
+  const market = (sold: number) => Object.fromEntries([["569668774bdc2da2298b4568", { types: ["noFlea"], buyFromTrader: [{ priceRUB: 186, currency: "RUB" }] }], ...Array.from({ length: 20 }, (_, n) => [`i${n}`, { types: [], avg24hPrice: n < sold ? 50 : 100, lastLowPrice: 40, changeLast48hPercent: 3, buyFromTrader: [{ priceRUB: 18600, currency: "RUB" }] }])]) as any;
+  const shut = market(1), open = market(5);
+  assert.deepEqual([seasonFlea(shut), shut.i0.avg24hPrice, shut.i9.lastLowPrice, shut.i0.changeLast48hPercent], [false, null, null, null]);
+  assert.deepEqual([seasonFlea(open), open.i0.avg24hPrice, open.i9.lastLowPrice, open.i0.changeLast48hPercent], [true, 9300, 7440, 3]);
+});
+
 test("season tasks fill gaps but never replace downloaded ones", () => {
   const [first, , cable] = SEASON;
   const all: any = { [first.id]: { ...first, name: "from tarkov.dev" } };
@@ -125,9 +132,30 @@ test("an ended craft is announced once and forgotten when it is collected", () =
 test("ammo search takes calibers and guns", () => {
   const round = (id: string, name: string) => ({ id, name, shortName: id, types: ["ammo"], properties: { caliber: id } }) as unknown as Item;
   const gun = (name: string, shortName: string, ammo: string[]) => ({ id: name, name, shortName, types: ["gun"], properties: { allowedAmmo: ammo } }) as unknown as Item;
-  const all = Object.fromEntries([gun("Colt M4A1 5.56x45 assault rifle", "M4A1", ["a"]), gun("Kalashnikov AK-74N 5.45x39 assault rifle", "AK-74N", ["b"]), gun("HK MP5 9x19 submachine gun", "MP5", ["c"])].map((g) => [g.id, g]));
+  const all = Object.fromEntries([gun("Colt M4A1 5.56x45 assault rifle", "M4A1", ["a"]), gun("Kalashnikov AK-74N 5.45x39 assault rifle", "AK-74N", ["b"]), gun("HK MP5 9x19 submachine gun", "MP5", ["c"]), gun("HK 417A2 7.62x51 marksman rifle", "HK 417A2", ["d"])].map((g) => [g.id, g]));
   const found = (q: string) => gunsNamed(all, q).map((g) => g.shortName);
   assert.deepEqual([found("m4"), found("ak 74"), found("ak74n"), found("AK-74"), found("5.45"), found(""), found("zzz")], [["M4A1"], ["AK-74N"], ["AK-74N"], ["AK-74N"], ["AK-74N"], [], []]);
+  assert.deepEqual(["hk417", "HK 417", "hk-417", "417", "hk mp5", "hkmp5", "k417"].map(found), [["HK 417A2"], ["HK 417A2"], ["HK 417A2"], ["HK 417A2"], ["MP5"], ["MP5"], []]);
+  assert.ok(has("AR-15 HK 417 handguard", "hk417") && has("GP-25", "gp25") && has("anything", " ") && !has("HK 416", "hk417"));
   const m995 = round("a", "5.56x45mm M995");
   assert.deepEqual(["556", "5.56 m995", "5.56x45", "7.62", ""].map((q) => roundNamed(m995, "5.56x45mm", q)), [true, true, true, false, true]);
+});
+
+test("the way to an item lists the missing level and tasks, the nearest way first", () => {
+  const list = Object.fromEntries([task("a"), task("b", [["a", ["complete"]]]), task("c", [["b", ["complete"]]])].map((t) => [t.id, t]));
+  const game = { tasks: list, items: { gun: { types: [], avg24hPrice: 900, buyFromTrader: [{ trader: "t", priceRUB: 500, minTraderLevel: 4 }, { trader: "t", priceRUB: 700, minTraderLevel: 2, taskUnlock: "c" }] } }, flea: { minPlayerLevel: 15 },
+    barters: [], crafts: [{ id: "x", station: "bench", level: 1, productItem: { item: "gun", count: 1 } }] } as any;
+  const got = ways({ game, docs: { level: 20, traders: { t: 2 }, hideout: { bench: 0 } }, status: { a: "complete", b: "active", c: "locked" } }, "gun");
+  assert.deepEqual(got.map((w) => [w.via, w.level, w.have, w.left]), [["flea", 15, 20, []], ["trader", 2, 2, ["b", "c"]], ["craft", 1, 0, []], ["trader", 4, 2, []]]);
+});
+
+test("maps are ranked by what can be done there in one raid", () => {
+  const goal = (id: string, maps: string[], extra = {}) => ({ id, type: "visit", description: "", optional: false, maps, ...extra });
+  const t = (id: string, objectives: object[], extra = {}) => task(id, [], { objectives, ...extra });
+  const list = Object.fromEntries([
+    t("one", [goal("1", ["day", "night"]), goal("2", [])]), t("two", [goal("3", ["day"]), goal("4", ["woods"])]), t("done", [goal("5", ["woods"]), goal("6", ["day"])]), t("any", [goal("7", ["day", "woods", "x", "y"])]),
+    t("kills", [goal("8", [], { type: "shoot" })], { map: "woods" }), t("later", [goal("9", ["woods"])]),
+  ].map((x) => [x.id, x]));
+  const got = trips(list, { one: "active", two: "active", done: "active", any: "active", kills: "active", later: "locked" }, { counts: { 5: 1 } }, (m) => (m === "night" ? "day" : m));
+  assert.deepEqual(got.map((x) => [x.maps, x.tasks.map((y) => y.id), x.whole.map((y) => y.id)]), [[["day", "night"], ["one", "two", "done"], ["one", "done"]], [["woods"], ["two", "kills"], ["kills"]]]);
 });

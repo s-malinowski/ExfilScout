@@ -3,7 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadGame, type Game, type Mode } from "./data";
 import type { Vec } from "./geo";
-import type { Mate } from "./MapView";
+import type { Mate, Target } from "./MapView";
+import { note } from "./report";
 import { inferred, statuses, type Docs, type Quests, type Status } from "./logic";
 
 export type Profile = { id: number; name: string; mode: Mode };
@@ -22,9 +23,12 @@ const useApp = () => {
   const [now, setNow] = useState<Now>();
   const position = now?.position ?? undefined;
   const raidStart = now?.started ? Date.parse(now.started.replace(" ", "T")) : undefined;
-  const [problem, setProblem] = useState<string>();
-  const [target, setTarget] = useState<(Vec & { label: string })[]>([]);
+  const [problem, showProblem] = useState<string>();
+  const setProblem = useCallback((text?: string) => { if (text) note(text); showProblem(text); }, []);
+  const [target, setTarget] = useState<Target[]>([]);
 
+  /** A task to open on the Tasks page. */
+  const [wanted, openTask] = useState<string>();
   const [seen, setSeen] = useState<{ map: string; stop: number; time: string }>();
   const [pins, setPins] = useState<Record<string, Vec[]>>({});
   /** Adds or removes a marked spot on the open map. The oldest of three makes room for a fourth. */
@@ -87,12 +91,17 @@ const useApp = () => {
   const place = now?.place?.toLowerCase();
   useEffect(() => {
     const found = place && game && Object.values(game.maps).find((m) => m.nameId.toLowerCase() === place || m.scenePath?.toLowerCase() === place);
-    if (found) setMap(found.normalizedName), setSeen(undefined);
+    if (!found) return;
+    // Targets belong to the map they were set on.
+    if (found.normalizedName !== map) setTarget([]);
+    setMap(found.normalizedName);
+    setSeen(undefined);
   }, [place, now?.raid, game]);
 
   // The game does not log level or faction, but accepted tasks give a lower bound and the side.
   const docs = useMemo(() => (game ? inferred(game.tasks, progress.quests, progress.docs) : progress.docs), [game, progress]);
-  const status = useMemo(() => (game ? statuses(game.tasks, progress.quests, docs) : {}) as Record<string, Status>, [game, progress, docs]);
+  // Only what the task rules read: a saved gun build must not work everything out again.
+  const status = useMemo(() => (game ? statuses(game.tasks, progress.quests, docs) : {}) as Record<string, Status>, [game, progress.quests, docs.level, docs.faction, docs.traders, docs.rep, docs.prestige]);
   const setDoc = useCallback((key: string, value: unknown) => {
     if (id === undefined) return;
     setProgress((p) => ({ ...p, docs: { ...p.docs, [key]: value } }));
@@ -102,7 +111,7 @@ const useApp = () => {
   const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
   const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
 
-  return { boot, profile, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+  return { boot, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
 };
 
 const Ctx = createContext<ReturnType<typeof useApp> | null>(null);
