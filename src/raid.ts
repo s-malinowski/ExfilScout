@@ -3,7 +3,8 @@ import { bestTrader, coop, fleaPrice, nextTasks, open, packing, placesOf, ROUBLE
 
 /** One objective with a place on the map. Several places mean that any of them may be the right one. */
 export type Stop = { task: string; objective: string; label: string; text: string; at: Place[] };
-export type Plan = { map: string; skip: string[]; exit: string; packed: string[] };
+/** `pick`: the tasks to do, kept when another map is looked at. Without it every task counts. */
+export type Plan = { map: string; pick?: string[]; exit: string; packed: string[] };
 /** More stops than this do not fit into a raid, and every further one doubles the work of ordering them. */
 export const MOST = 12;
 
@@ -29,8 +30,11 @@ export function waysOut(map: GameMap, chosen: string, scav = false): { exit?: Ex
 /** Objectives for a map that have no place on it, such as eliminations. */
 export const anywhere = (t: Task, map: string, docs: Docs) => t.objectives.filter((o) => !o.optional && open(o, docs) && o.maps?.includes(map) && !placesOf(o, map).length);
 
+/** What is left of a task on this map. */
+export const left = (t: Task, map: string, docs: Docs) => t.objectives.filter((o) => !o.optional && open(o, docs) && (placesOf(o, map).length || o.maps?.includes(map)));
+
 /** Whether a raid on this map finishes the task: nothing left has to be done somewhere else. */
-const closes = (t: Task, map: string, docs: Docs) => t.objectives.every((o) => o.optional || !open(o, docs) || !o.maps?.length || o.maps.includes(map));
+export const closes = (t: Task, map: string, docs: Docs) => t.objectives.every((o) => o.optional || !open(o, docs) || !o.maps?.length || o.maps.includes(map));
 
 /** What the rewards of a task are worth in roubles, as far as they have a price. */
 export const reward = (game: Game, t: Task) => t.finishRewards.items.reduce((n, r) => {
@@ -38,7 +42,7 @@ export const reward = (game: Game, t: Task) => t.finishRewards.items.reduce((n, 
   return n + (r.item === ROUBLES ? 1 : Math.max(fleaPrice(i), bestTrader(i)?.priceRUB ?? 0)) * r.count;
 }, 0);
 
-export type Choice = { map: GameMap; score: number; ready: Task[]; accept: Task[]; reasons: string[]; warnings: string[]; /** Tasks here that two or more of the squad have, all their tasks added up, and who has how many. */ shared: number; all: number; who: string };
+export type Choice = { map: GameMap; score: number; ready: Task[]; accept: Task[]; /** What one raid here brings: tasks finished, tasks they unlock, roubles and experience. */ gain: { done: number; opens: number; money: number; xp: number }; reasons: string[]; warnings: string[]; /** Tasks here that two or more of the squad have, all their tasks added up, and who has how many. */ shared: number; all: number; who: string };
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Maps in the order they are worth playing now, each with the reasons. `mates`: tasks other squad members have accepted. */
@@ -57,7 +61,7 @@ export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs,
     const score = ready.reduce((n, t) => n + worth(t) * (done.includes(t) ? 1 : 0.5), 0) + accept.reduce((n, t) => n + worth(t) * 0.2, 0) + squad.reduce((n, m) => n + m.has.length * 4, 0);
     const kappa = done.filter((t) => t.kappaRequired).length;
     return {
-      map, score, ready, accept, shared, all: held.length, who: squad.map((m) => `${m.name}: ${count(m.has.length, "task")}`).join(", "),
+      map, score, ready, accept, gain: { done: done.length, opens: opens.size, money, xp }, shared, all: held.length, who: squad.map((m) => `${m.name}: ${count(m.has.length, "task")}`).join(", "),
       reasons: [
         ready.length && `${count(ready.length, "task")}, ${done.length === ready.length ? "all" : done.length || "none"} can be finished`,
         opens.size && `unlocks ${count(opens.size, "task")}`,
@@ -81,10 +85,16 @@ export const sortMaps = (maps: Choice[], by: By): Choice[] => (by === "best" ? m
 
 /** A plan worked out: which stops fit, which do not, what can be done anywhere, and the ways out that come into question. */
 export function outline(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, plan: Plan) {
-  const tasks = Object.values(game.tasks).filter((t) => status[t.id] === "active" && !plan.skip.includes(t.id) && !docs.hiddenTasks?.includes(t.id) && sameFaction(t, docs));
+  const tasks = Object.values(game.tasks).filter((t) => status[t.id] === "active" && (!plan.pick || plan.pick.includes(t.id)) && !docs.hiddenTasks?.includes(t.id) && sameFaction(t, docs));
   // Tasks that can be finished here come first, so they are the last to fall out when there are too many stops.
   const all = tasks.sort((a, b) => Number(closes(b, map.id, docs)) - Number(closes(a, map.id, docs))).flatMap((t) => stops(t, map.id, docs));
   return { tasks, goals: all.slice(0, MOST), over: all.slice(MOST), rest: tasks.flatMap((t) => anywhere(t, map.id, docs).map((o) => ({ task: t, text: o.description }))), ...waysOut(map, plan.exit) };
+}
+
+/** The plan as a raid uses it: with no task picked for this map all of them count, the same as without a plan. */
+export function raidOutline(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, plan?: Plan) {
+  const own: Plan = plan?.map === map.id ? plan : { map: map.id, exit: "", packed: [] }, all = outline(game, status, docs, map, own);
+  return own.pick && !all.goals.length && !all.rest.length ? outline(game, status, docs, map, { ...own, pick: undefined }) : all;
 }
 
 /**

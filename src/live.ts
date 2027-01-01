@@ -8,7 +8,7 @@ import { about, useGuide } from "./guides";
 import { DEFAULTS, goalOf, useMarks, type Card, type MapPrefs, type Overlay, type Shown, type Snap } from "./MapView";
 import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, coop, damage, fleaPrice, needs, toll, trend } from "./logic";
 import { matchGrid, matchItem, type Word } from "./match";
-import { exits, outline, renew, waysOut, type Plan } from "./raid";
+import { exits, raidOutline, renew, waysOut, type Plan } from "./raid";
 import { judge, type Stash } from "./stash";
 import { useStore } from "./state";
 import { rub } from "./ui";
@@ -94,7 +94,7 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
     if (!position) return void (settled.current = false);
     if (!game || !map) return;
     if (target.length && !target[0].step) settled.current = true;
-    const all = outline(game, status, docs, map, plan?.map === map.id ? plan : { map: map.id, skip: [], exit: "", packed: [] });
+    const all = raidOutline(game, status, docs, map, plan);
     const goals = renew(all.goals, target, !settled.current, scav), ends = scav ? waysOut(map, "", true).exits : all.exits;
     if (!goals || !ends.length) return;
     let live = true;

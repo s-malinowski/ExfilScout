@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exits, kit, order, outline, PAID, rankMaps, renew, stops, waysOut } from "./raid.ts";
+import { exits, kit, order, outline, PAID, raidOutline, rankMaps, renew, stops, waysOut } from "./raid.ts";
 
 const p = (x: number, z = 0) => ({ x, y: 0, z });
 const spot = (id: string, map: string, x: number, more: object = {}) => ({ id, type: "visit", description: id, optional: false, maps: [map], zones: [{ id, map, position: p(x) }], ...more });
@@ -13,6 +13,7 @@ test("maps rank by what a raid there can finish and open up", () => {
   const all = rankMaps(g, { a: "active", b: "active", c: "active", d: "locked", e: "locked" }, { level: 5 });
   assert.deepEqual(all.map((c) => c.map.id), ["customs", "woods"]);
   assert.match(all[0].reasons.join("; "), /^2 tasks, 1 can be finished; unlocks 2 tasks/);
+  assert.deepEqual(all[0].gain, { done: 1, opens: 2, money: 0, xp: 5000 });
   assert.ok(!rankMaps(g, { a: "complete", b: "active", c: "active" }, { counts: { c2: 1 } }).some((c) => c.map.id === "woods"), "finished objectives do not count");
 });
 
@@ -23,6 +24,15 @@ test("maps closed to the player are left out, copies of a map too", () => {
   assert.deepEqual(rankMaps(g, s, { level: 5 }).map((c) => c.map.id), ["ground-zero", "lab"]);
   assert.deepEqual(rankMaps(g, s, { level: 30 }).map((c) => c.map.id), ["ground-zero-21", "lab"]);
   assert.deepEqual(rankMaps(g, s, { level: 30 })[1].warnings, ["Needs Access card to enter"]);
+});
+
+test("a plan has the picked tasks, a raid without any takes them all", () => {
+  const g = game([task("a", [spot("a1", "woods", 0)]), task("b", [spot("b1", "woods", 5)]), task("c", [spot("c1", "customs", 0)])], [map("woods"), map("customs")]), s = { a: "active", b: "active", c: "active" } as const;
+  const plan = (pick?: string[]) => ({ map: "woods", pick, exit: "", packed: [] }), names = (o: { goals: { objective: string }[] }) => o.goals.map((x) => x.objective);
+  assert.deepEqual(names(outline(g, s, {}, g.maps.woods, plan(["b", "c"]))), ["b1"]);
+  assert.deepEqual(names(outline(g, s, {}, g.maps.woods, plan([]))), []);
+  assert.deepEqual(names(raidOutline(g, s, {}, g.maps.woods, plan(["b"]))), ["b1"]);
+  for (const p of [undefined, plan(), plan([]), plan(["c"]), { ...plan(["b"]), map: "customs" }]) assert.deepEqual(names(raidOutline(g, s, {}, g.maps.woods, p)), ["a1", "b1"]);
 });
 
 test("the kit has the tasks' things and what the way in and out ask for", () => {
@@ -54,7 +64,7 @@ test("the order is as short as trying every order finds", () => {
 
 test("co-op and paid extracts are a way out only when asked for", () => {
   const m = map("woods", { extracts: [{ id: "b", name: "Friendship Bridge (Co-Op)", faction: "shared" }, { id: "o", name: "Outskirts", faction: "pmc" }, { id: "v", name: "V-Ex", faction: "pmc", transferItem: { item: "rub", count: 5000 } }] }) as any;
-  const out = (exit: string) => outline(game([], []), {}, {}, m, { map: "woods", skip: [], exit, packed: [] }).exits.map((e) => e.name);
+  const out = (exit: string) => outline(game([], []), {}, {}, m, { map: "woods", exit, packed: [] }).exits.map((e) => e.name);
   assert.deepEqual(out(""), ["Outskirts"]);
   assert.deepEqual(out(PAID), ["Outskirts", "V-Ex"], "paid ones count when asked for");
   assert.deepEqual(out("Friendship Bridge (Co-Op)"), ["Friendship Bridge (Co-Op)"]);

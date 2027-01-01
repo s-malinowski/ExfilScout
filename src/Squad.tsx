@@ -5,7 +5,7 @@ import { needs } from "./logic";
 import { MATES, type Mate } from "./MapView";
 import { elsewhere, mates } from "./mates";
 import { useStore } from "./state";
-import { Copy, Info } from "./ui";
+import { Copy, Glyph, Info } from "./ui";
 
 /** `key` belongs to the host and `code` to everyone else: a host has no code to join with. */
 type Setup = { name: string; id: string; key: string; code: string; on: boolean };
@@ -89,6 +89,12 @@ export const Dot = ({ mate }: { mate: Mate }) => {
   const { squad } = useStore();
   return <i className="dot" title={mate.name} style={{ background: MATES[squad.findIndex((m) => m.id === mate.id) % MATES.length] }} />;
 };
+
+/** Opens the squad box. Shows who is there, and a lost connection, without opening it. */
+export function SquadButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  const { boot, squad, link } = useStore();
+  return <button className={link?.problem ? "minus" : undefined} title={link?.problem ?? (setupOf(boot?.settings).on ? "You are in a squad" : "Play together")} aria-expanded={open} onClick={onClick}><Glyph n="people" />Squad {squad.map((m) => <Dot key={m.id} mate={m} />)}</button>;
+}
 
 /** Host or join a squad, and who is in it. */
 export function SquadTile() {
