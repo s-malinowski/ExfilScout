@@ -43,7 +43,7 @@ ExfilScout reads the log files and screenshots the game writes to disk. The pric
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
-The app downloads game data from json.tarkov.dev and maps from tarkov.dev, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer. Only while you are in a squad, your name, raid number, position, active tasks and needed items go to its members, straight over your network without a server and without encryption.
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev, the End of the Line map from tarkovmappro.com when you open it, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer. Only while you are in a squad, your name, raid number, position, active tasks and needed items go to its members, straight over your network without a server and without encryption.
 
 ## First run
 
@@ -86,7 +86,7 @@ Hold Alt and drag to move an overlay. Alt + right click on the map or minimap ma
 - The game does not log how a raid ended, so you mark it.
 - The price check reads names in the language chosen in Settings: English, Czech, French, German, Hungarian, Italian, Portuguese, Romanian, Slovak, Spanish or Turkish. It works best when Windows has that language too. It was tried in the game in English only. Guides and some new tasks are always in English.
 - A few items with very small or unusual names are not recognised.
-- Ways on foot are read from the map drawing, which has no heights and leaves out some doors, fences and rooms. An entrance the drawing does not show can be a few metres off. Under Layers you can add walls, openings and dangerous places, share them as text, and list places without a known way. Only Customs was checked in detail. On the other five maps the ways were compared with the places in the game data, not walked in a raid; on Interchange some shops have no known entrance. On Reserve, Ground Zero and Streets most ways cross buildings without a floor plan, so they stay off. Labs, Labyrinth and Icebreaker have no drawing.
+- Ways on foot are read from the map drawing, which has no heights and leaves out some doors, fences and rooms. An entrance the drawing does not show can be a few metres off. Under Layers you can add walls, openings and dangerous places, share them as text, and list places without a known way. Only Customs was checked in detail. On the other five maps the ways were compared with the places in the game data, not walked in a raid; on Interchange some shops have no known entrance. On Reserve, Ground Zero and Streets most ways cross buildings without a floor plan, so they stay off. Labs, Labyrinth and Icebreaker have no drawing. End of the Line shows a straight line too; without a connection it only has a sketch of the TerraGroup level, which can be a few metres off.
 - The price check cannot see whether an item was found in raid, so it only reminds you when that matters.
 - The game does not tell which extracts you have. Check them at the start of the raid and pick another way out in the plan if needed.
 - Pictures are matched to objectives by their captions. What does not fit one objective is shown for the whole task, and some tasks have no guide on the wiki.

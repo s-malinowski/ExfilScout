@@ -121,7 +121,7 @@ fn serve(stream: TcpStream, live: &Live, assets: &Asset) -> std::io::Result<()> 
     let mut parts = first.split_whitespace();
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/").split('?').next().unwrap_or("/"));
     let reply = |out: &mut TcpStream, code: &str, mime: &str, body: &[u8]| {
-        write!(out, "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data: https://assets.tarkov.dev https://maps.tarkov.dev; style-src 'self' 'unsafe-inline'; connect-src 'self' https://assets.tarkov.dev\r\n\r\n", body.len())?;
+        write!(out, "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data: https://assets.tarkov.dev https://maps.tarkov.dev; style-src 'self' 'unsafe-inline'; connect-src 'self' https://assets.tarkov.dev https://tarkovmappro.com\r\n\r\n", body.len())?;
         out.write_all(body)
     };
     if let Some(call) = path.strip_prefix("/api/") {

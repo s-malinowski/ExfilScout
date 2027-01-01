@@ -8,7 +8,7 @@ export type Layer = { name: string; svgLayer?: string; tilePath?: string; extent
 export type MapDef = {
   key: string; altMaps?: string[]; transform: number[]; coordinateRotation: number; bounds: [Pair, Pair]; svgBounds?: [Pair, Pair];
   svgPath?: string; svgLayer?: string; tilePath?: string; tileSize?: number; minZoom: number; maxZoom: number;
-  heightRange?: Pair; layerLabel?: string; author: string; authorLink: string; layers: Layer[];
+  heightRange?: Pair; layerLabel?: string; author: string; authorLink?: string; /** A rough sketch in the app, for when the drawing cannot be loaded. It also has the names of the rooms, those the drawing has a floor for in #names. Ways cannot be read from either. */ spare?: string; layers: Layer[];
 };
 
 export const maps = raw as unknown as MapDef[];
@@ -56,7 +56,16 @@ export const swing = (from: number, to: number) => ((((to - from) % 360) + 540) 
 /** The map drawing, made safe to put into the page. */
 export async function drawing(def: MapDef): Promise<SVGElement | null> {
   if (!def.svgPath) return null;
-  const r = await fetch(def.svgPath);
+  if (!def.spare) return load(def.svgPath);
+  const [spare, plan] = await Promise.all([load(def.spare), load(def.svgPath).catch(() => undefined)]);
+  // A plan that was redrawn to another size would lie in the wrong place.
+  const floor = plan?.getAttribute("viewBox") === spare.getAttribute("viewBox") && plan?.querySelector("#terragroup-floor");
+  if (!floor) return spare;
+  floor.append(spare.querySelector("#names")!);
+  return plan!;
+}
+async function load(path: string): Promise<SVGElement> {
+  const r = await fetch(path);
   if (!r.ok) throw new Error(`Map: ${r.status}`);
   const svg = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
   if (svg.nodeName !== "svg") throw new Error("Map: invalid file");

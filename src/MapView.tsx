@@ -108,7 +108,8 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
   useEffect(() => {
     if (!def || !host.current) return;
     const m = L.map(host.current, { crs: crs(def), minZoom: def.minZoom - 1, maxZoom: def.maxZoom + 2, zoomSnap: 0.25, zoomControl: false, preferCanvas: true, attributionControl: !fixed, dragging: !fixed, scrollWheelZoom: !fixed });
-    if (!fixed) m.attributionControl.setPrefix(false).addAttribution(text(`Map: ${def.author}, tarkov.dev, CC BY-NC-SA 4.0`));
+    const credit = text(`Map: ${def.author}${def.spare ? "" : ", tarkov.dev"}, CC BY-NC-SA 4.0`);
+    if (!fixed) m.attributionControl.setPrefix(false).addAttribution(credit);
     const bounds = box(def.bounds);
     // The main window floats its task list over the left edge.
     m.fitBounds(bounds, padded ? { paddingTopLeft: [330, 56], paddingBottomRight: [20, 20] } : {});
@@ -128,7 +129,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     let live = true;
     setFloor(null);
     setSvg(null);
-    if (def.svgPath) drawing(def).then((s) => live && s && (L.svgOverlay(s, box(def.svgBounds ?? def.bounds)).addTo(m), setSvg(s)), (e) => live && calls.current.onProblem?.(String(e)));
+    if (def.svgPath) drawing(def).then((s) => live && s && (L.svgOverlay(s, box(def.svgBounds ?? def.bounds)).addTo(m), setSvg(s), s.classList.contains("sketch") && !fixed && m.attributionControl.removeAttribution(credit).addAttribution("Offline sketch, a few metres off")), (e) => live && calls.current.onProblem?.(String(e)));
     return () => {
       live = false;
       size.disconnect();

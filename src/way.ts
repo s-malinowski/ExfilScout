@@ -18,8 +18,8 @@ let open: Promise<Guide> | undefined, opened = "", rest: ReturnType<typeof setTi
 /** Finding ways on one map: whether it can be done, is switched on, and what was corrected by hand. */
 export type Nav = { key: string; able: boolean; on: boolean; fixes: Fix[] };
 export function navOf(settings: Record<string, unknown> | undefined, map?: GameMap): Nav {
-  const def = map && mapFor(map.normalizedName), key = `nav:${def?.key}`, saved = settings?.[key] as Partial<Nav> | undefined;
-  return { key, able: !!def?.svgPath, on: !!def?.svgPath && (saved?.on ?? ROUTED.has(def.key)), fixes: saved?.fixes ?? [] };
+  const def = map && mapFor(map.normalizedName), key = `nav:${def?.key}`, saved = settings?.[key] as Partial<Nav> | undefined, able = !!def?.svgPath && !def.spare;
+  return { key, able, on: able && (saved?.on ?? ROUTED.has(def.key)), fixes: saved?.fixes ?? [] };
 }
 /** Corrections pasted from somewhere else, or nothing when they are not what they should be. */
 export function readFixes(text: string): Fix[] | undefined {
