@@ -3,14 +3,14 @@ import test from "node:test";
 import { rankMaps, sortMaps } from "./raid.ts";
 import { elsewhere, mate, mates, others } from "./mates.ts";
 
-const ok = { id: "a", name: " Kuba ", map: "woods", raid: "AB12CD", position: { x: 1, y: 2, z: 3, yaw: 90 }, age: 2.7, active: ["t1"], needs: ["i1"] };
+const ok = { id: "a", name: " Kuba ", map: "woods", session: "fr-1", position: { x: 1, y: 2, z: 3, yaw: 90 }, age: 2.7, active: ["t1"], needs: ["i1"] };
 
 test("a squad member is cut down to what can be drawn", () => {
   assert.deepEqual(mate({ ...ok, extra: "x" }), { ...ok, name: "Kuba", age: 2 });
   for (const bad of [null, 5, "a", {}, { id: "a" }, { id: "", name: "x" }, { id: "a", name: "  " }]) assert.equal(mate(bad), undefined);
   // A position that is not a place would stop the map from drawing.
   for (const x of [NaN, Infinity, 1e300, "1", null]) assert.equal(mate({ ...ok, position: { ...ok.position, x } })!.position, undefined);
-  assert.deepEqual(mate({ id: "a", name: "x", active: ["constructor", "__proto__", 4, "t"], needs: "no", age: -1, map: {} }), { id: "a", name: "x", map: "", raid: "", active: ["t"], needs: [], age: 0 });
+  assert.deepEqual(mate({ id: "a", name: "x", active: ["constructor", "__proto__", 4, "t"], needs: "no", age: -1, map: {} }), { id: "a", name: "x", map: "", session: "", active: ["t"], needs: [], age: 0 });
   assert.equal(mate({ ...ok, name: "x".repeat(99) })!.name.length, 24);
 });
 
@@ -21,7 +21,9 @@ test("the squad keeps its order, whatever the host sends", () => {
 
 test("another raid on the same map is told apart, an unknown one is not", () => {
   const m = mate(ok)!;
-  assert.deepEqual([elsewhere(m, "AB12CD"), elsewhere(m, "ZZ99ZZ"), elsewhere(m), elsewhere({ ...m, raid: "" }, "ZZ99ZZ")], [false, true, false, false]);
+  // Version 0.10.0 sent a number of its own for each player as `raid`, which says nothing.
+  assert.equal(elsewhere(mate({ ...ok, session: undefined, raid: "AB12CD" })!, "de-2"), false);
+  assert.deepEqual([elsewhere(m, "fr-1"), elsewhere(m, "de-2"), elsewhere(m), elsewhere({ ...m, session: "" }, "de-2")], [false, true, false, false]);
 });
 
 test("only tasks you do not have are listed apart, and a map only the squad has tasks on is offered too", () => {

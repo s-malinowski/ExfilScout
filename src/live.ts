@@ -14,7 +14,7 @@ import { useStore } from "./state";
 import { rub } from "./ui";
 import { arrange, navOf, useRoute, type Nav } from "./way";
 
-export const OVERLAY: Overlay = { opacity: 0.85, range: 60, scale: 1 };
+export const OVERLAY: Overlay = { opacity: 0.85, range: 60, scale: 1, round: false, turn: false };
 export const HOTKEYS: Record<string, [string, string]> = {
   price: ["Price check", "Alt+D"], stash: ["Stash marks", "Alt+S"], minimap: ["Minimap", "Ctrl+Alt+M"], compass: ["Compass", "Ctrl+Alt+C"], extract: ["Way to an extract", "Ctrl+Alt+E"],
   guide: ["Guide on the minimap", "Ctrl+Alt+G"], next: ["Next stop", "Ctrl+Alt+N"],
@@ -27,7 +27,7 @@ type Sweep = { lines: Word[][]; ticks: [number, number][]; run: number; look: nu
 
 /** Builds the shared picture of the map, publishes it, and answers hotkeys. Mounted once, in the main window. */
 export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav: Nav } {
-  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, link, raidId, guard, status, inRaid, raidStart, scav, setProblem } = useStore();
+  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, link, session, guard, status, inRaid, raidStart, scav, setProblem } = useStore();
   const map = useMemo(() => game && Object.values(game.maps).find((m) => m.normalizedName === name), [game, name]);
   const saved = docs[`map:${name}`] as Partial<MapPrefs> | undefined;
   const prefs = useMemo(() => ({ ...DEFAULTS, ...saved }), [saved]);
@@ -131,8 +131,8 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
   const ends = inRaid && map && raidStart ? raidStart + map.raidDuration * 60_000 : undefined;
   const snap = useMemo<Snap>(() => {
     const overlay = { ...OVERLAY, ...set };
-    return { map: name, marks, areas, size: prefs.size, position, target, squad, raid: raidId, lost: squad.length ? undefined : link?.problem, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, ends, route, guide };
-  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, raidId, link, set, faded, card, stash, pins, zoom, inRaid, ends]);
+    return { map: name, marks, areas, size: prefs.size, position, target, squad, session, lost: squad.length ? undefined : link?.problem, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, ends, route, guide };
+  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, session, link, set, faded, card, stash, pins, zoom, inRaid, ends]);
   useEffect(() => {
     const t = setTimeout(() => void guard(invoke("publish", { snap }).then(() => {
       const at = popup.current;

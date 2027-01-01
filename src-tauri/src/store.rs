@@ -316,7 +316,7 @@ impl Store {
                     }
                     None => skipped += 1,
                 },
-                Event::RaidCreated { location, raid_id, online, scav } if !raid_id.is_empty() => {
+                Event::RaidCreated { location, raid_id, online, scav, .. } if !raid_id.is_empty() => {
                     if let Some(p) = self.profile_for(c)? {
                         self.0.execute(
                             "INSERT INTO raid(profile_id,raid_id,location,online,at,scav) VALUES(?,?,?,?,?,?) ON CONFLICT DO UPDATE SET scav=coalesce(excluded.scav,scav)",
@@ -386,7 +386,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("exfilscout-2026-12-31.db");
         let s = Store::init(Connection::open(&file).unwrap()).unwrap();
-        let raid = |scav| at("10:10:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), online: true, scav });
+        let raid = |scav| at("10:10:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), session: String::new(), online: true, scav });
         let play = |s: &Store, scav| s.apply(&mut Context::default(), &[login("10:00:00", "regular", "a"), vec![raid(scav)]].concat()).unwrap();
         play(&s, None);
         s.hide_raid(1, "R1", true).unwrap();
@@ -421,7 +421,7 @@ mod tests {
         let mut log = login("10:00:00", "regular", "a");
         log.push(quest("10:05:00", QuestState::Started));
         log.extend(login("11:00:00", "pve", "b"));
-        log.push(at("11:01:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), online: true, scav: Some(false) }));
+        log.push(at("11:01:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), session: String::new(), online: true, scav: Some(false) }));
         log.push(at("11:30:00", Event::RaidOver));
         log.push(quest("11:31:00", QuestState::Finished));
         assert_eq!(s.apply(&mut Context::default(), &log).unwrap(), (2, 0));
@@ -474,7 +474,7 @@ mod tests {
     fn profile_reload_ends_a_raid() {
         let s = Store::init(Connection::open_in_memory().unwrap()).unwrap();
         let mut log = login("10:00:00", "regular", "a");
-        log.push(at("10:10:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), online: true, scav: Some(false) }));
+        log.push(at("10:10:00", Event::RaidCreated { location: "Woods".into(), raid_id: "R1".into(), session: String::new(), online: true, scav: Some(false) }));
         log.push(at("10:25:00", Event::Profile { id: "a".into() }));
         log.push(at("10:26:00", Event::RaidOver));
         s.apply(&mut Context::default(), &log).unwrap();

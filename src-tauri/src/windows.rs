@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::{atomic::{AtomicBool, AtomicU64, Ordering}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-const OVERLAYS: [(&str, f64, f64); 2] = [("minimap", 420.0, 320.0), ("compass", 260.0, 300.0)];
+const OVERLAYS: [(&str, f64, f64); 2] = [("minimap", 420.0, 320.0), ("compass", 560.0, 84.0)];
 /// Must match the main window in tauri.conf.json, as all windows share one browser process.
 /// Keeps timers running at full speed while the game covers the app.
 const BROWSER: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding";
@@ -164,6 +164,16 @@ pub fn end_marks(app: &AppHandle) {
     }
 }
 
+/// Where an overlay opens: x, y, width and height. Without a place of its own it keeps clear of the top left corner, where the game shows health.
+fn spot(label: &str, (w, h): (f64, f64), saved: &Value, scale: f64, screen: f64) -> [f64; 4] {
+    let n = |k: &str| saved.get(k).and_then(Value::as_f64);
+    // Up to 0.10.0 every overlay opened at 40, 40, so that is not a place someone chose.
+    let own = n("x").zip(n("y")).filter(|p| (p.0 - 40.0).abs() > 1.0 || (p.1 - 40.0).abs() > 1.0);
+    let (w, h) = if label == "compass" { (w * scale, h * scale) } else { (n("w").unwrap_or(w).max(120.0), n("h").unwrap_or(h).max(120.0)) };
+    let (x, y) = own.unwrap_or(if label == "compass" { ((screen - w) / 2.0, 8.0) } else { (screen - w - 24.0, 24.0) });
+    [x, y, w, h]
+}
+
 /// Opens or closes an overlay; returns whether it is open now. Async, as building a window in a sync command deadlocks on Windows.
 #[tauri::command]
 pub async fn toggle_window(app: AppHandle, kind: String) -> Res<bool> {
@@ -173,11 +183,14 @@ pub async fn toggle_window(app: AppHandle, kind: String) -> Res<bool> {
         open.close().map_err(err)?;
         return Ok(false);
     }
-    let place = with(&app.state::<Mutex<Store>>(), |s| s.settings())?.remove(&format!("window:{label}")).unwrap_or_default();
-    let n = |k: &str, d: f64| place.get(k).and_then(Value::as_f64).unwrap_or(d);
+    let set = with(&app.state::<Mutex<Store>>(), |s| s.settings())?;
+    let saved = set.get(&format!("window:{label}")).cloned().unwrap_or_default();
+    let scale = set.get("overlay").and_then(|o| o.get("scale")).and_then(Value::as_f64).unwrap_or(1.0);
+    let screen = app.primary_monitor().ok().flatten().map_or(1920.0, |m| m.size().width as f64 / m.scale_factor());
+    let [x, y, w, h] = spot(label, (w, h), &saved, scale, screen);
     let made = overlay(&app, label)
-        .inner_size(n("w", w).max(120.0), n("h", h).max(120.0))
-        .position(n("x", 40.0), n("y", 40.0))
+        .inner_size(w, h)
+        .position(x, y)
         .build()
         .map_err(err)?;
     set_through(&made, LOCKED.load(Ordering::Relaxed))?;
@@ -227,6 +240,16 @@ pub fn set_hotkeys(app: AppHandle, keys: HashMap<String, String>) -> Res<Vec<Str
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn overlays_open_clear_of_the_health_corner() {
+        let old = json!({ "x": 40.0, "y": 40.0, "w": 261.6, "h": 300.0 });
+        assert_eq!(spot("minimap", (420.0, 320.0), &Value::Null, 1.0, 2048.0), [1604.0, 24.0, 420.0, 320.0]);
+        assert_eq!(spot("compass", (560.0, 84.0), &old, 1.0, 2048.0), [744.0, 8.0, 560.0, 84.0]);
+        assert_eq!(spot("minimap", (420.0, 320.0), &json!({ "x": -900.0, "y": 40.0, "w": 500.0, "h": 50.0 }), 1.0, 2048.0), [-900.0, 40.0, 500.0, 120.0], "a chosen place stays");
+    }
+
     #[test]
     fn zoom_keys_are_valid() {
         for key in ["Ctrl+Alt+Equal", "Ctrl+Alt+Minus"] {

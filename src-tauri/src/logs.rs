@@ -17,7 +17,8 @@ pub enum Event {
     Profile { id: String },
     Scene { path: String },
     /// `scav` is None when the log does not tell.
-    RaidCreated { location: String, raid_id: String, online: bool, scav: Option<bool> },
+    /// `raid_id` is given to each player on joining, so a squad in one raid has several. `session` is the same for all of them.
+    RaidCreated { location: String, raid_id: String, session: String, online: bool, scav: Option<bool> },
     RaidStarted,
     RaidCancelled,
     RaidOver,
@@ -132,6 +133,7 @@ fn message_event(m: &str) -> Option<Event> {
         return Some(Event::RaidCreated {
             location: after(m, "Location: ", |c| c == ',')?.into(),
             raid_id: after(m, "shortId: ", |c| !c.is_ascii_alphanumeric()).unwrap_or("").into(),
+            session: after(m, "Sid: ", |c| c == ',').unwrap_or("").into(),
             online: m.contains("RaidMode: Online"),
             scav: None,
         });
@@ -164,7 +166,7 @@ mod tests {
 
     const LOG: &str = "2026-12-30 18:00:00.000 +01:00|1.4.0.0|Info|application|Session mode: Pve\r\n\
 2026-12-30 18:00:01.000 +01:00|1.4.0.0|Info|application|SelectProfile ProfileId:abc123 AccountId:42\r\n\
-2026-12-30 18:01:00.000 +01:00|1.4.0.0|Debug|application|TRACE-NetworkGameCreate profileStatus: 'Location: Woods, Sid: x, RaidMode: Online, shortId: AB12CD'\r\n\
+2026-12-30 18:01:00.000 +01:00|1.4.0.0|Debug|application|TRACE-NetworkGameCreate profileStatus: 'Location: Woods, Sid: fr-1_6b37_01.01.27_20-56-33, RaidMode: Online, shortId: AB12CD'\r\n\
 2026-12-30 18:30:00.000 +01:00|1.4.0.0|Info|push-notifications|Got notification | ChatMessageReceived\r\n\
 {\r\n  \"type\": \"new_message\",\r\n  \"message\": {\r\n    \"type\": 12,\r\n    \"templateId\": \"657315ddab5a49b71f098853 successMessageText\"\r\n  }\r\n}\r\n";
 
@@ -173,7 +175,7 @@ mod tests {
         let whole = Parser::default().feed(LOG);
         assert_eq!(whole.len(), 4);
         assert_eq!(whole[0].event, Event::Mode { mode: "pve".into() });
-        assert_eq!(whole[2].event, Event::RaidCreated { location: "Woods".into(), raid_id: "AB12CD".into(), online: true, scav: None });
+        assert_eq!(whole[2].event, Event::RaidCreated { location: "Woods".into(), raid_id: "AB12CD".into(), session: "fr-1_6b37_01.01.27_20-56-33".into(), online: true, scav: None });
         assert_eq!(whole[3].at, "2026-12-30 18:30:00.000");
         assert_eq!(whole[3].event, Event::Quest { id: "657315ddab5a49b71f098853".into(), state: QuestState::Finished });
         let mut p = Parser::default();

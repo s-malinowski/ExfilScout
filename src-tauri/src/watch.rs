@@ -122,8 +122,8 @@ pub struct Now {
     pub place: Option<String>,
     /// When the current raid was created, in log time. None outside raids.
     pub raid: Option<String>,
-    /// The number the game gives the current raid, the same for everyone in it.
-    pub raid_id: Option<String>,
+    /// The server session of the current raid, the same for everyone in it.
+    pub session: Option<String>,
     pub started: Option<String>,
     /// Whether the current raid is played as a Scav. None when the log does not tell.
     pub scav: Option<bool>,
@@ -136,7 +136,7 @@ impl Now {
     pub fn apply(&mut self, entries: &[Entry]) {
         for e in entries {
             match &e.event {
-                Event::RaidCreated { location, raid_id, scav, .. } => *self = Now { place: Some(location.clone()), raid: Some(e.at.clone()), raid_id: Some(raid_id.clone()).filter(|r| !r.is_empty()), scav: *scav, ..Default::default() },
+                Event::RaidCreated { location, session, scav, .. } => *self = Now { place: Some(location.clone()), raid: Some(e.at.clone()), session: Some(session.clone()).filter(|s| !s.is_empty()), scav: *scav, ..Default::default() },
                 // Offline raids only name the scene.
                 Event::Scene { path } if self.raid.is_none() => *self = Now { place: Some(path.clone()), ..Default::default() },
                 Event::RaidStarted => self.started = Some(e.at.clone()),
@@ -214,15 +214,16 @@ mod tests {
     fn now_follows_a_raid() {
         let at = |t: &str, event| Entry { at: format!("2026-12-30 {t}:00.000"), event };
         let mut n = Now::default();
-        n.apply(&[at("19:03", Event::RaidCreated { location: "Woods".into(), raid_id: "R".into(), online: true, scav: Some(true) }), at("19:03", Event::Scene { path: "x".into() })]);
+        n.apply(&[at("19:03", Event::RaidCreated { location: "Woods".into(), raid_id: "R".into(), session: "fr-1".into(), online: true, scav: Some(true) }), at("19:03", Event::Scene { path: "x".into() })]);
         n.screenshot("2026-12-30[19-03]_2.00 (0).png");
-        assert_eq!(n.raid_id.as_deref(), Some("R"));
+        assert_eq!(n.session.as_deref(), Some("fr-1"));
         assert!(n.scav == Some(true) && n.unplaced && n.position.is_none() && n.place.as_deref() == Some("Woods"));
         n.screenshot("2026-12-30[19-04]_1.0, 2.0, 3.0_0.0, 0.0, 0.0, 1.0_2.00 (0).png");
         assert!(!n.unplaced && n.position.is_some());
         n.apply(&[at("19:13", Event::Profile { id: "a".into() })]);
-        assert!(n.raid.is_none() && n.raid_id.is_none() && n.scav.is_none() && n.place.is_some());
-        n.apply(&[at("19:20", Event::RaidCreated { location: "bigmap".into(), raid_id: "S".into(), online: true, scav: Some(false) })]);
+        assert!(n.raid.is_none() && n.session.is_none() && n.scav.is_none() && n.place.is_some());
+        n.apply(&[at("19:20", Event::RaidCreated { location: "bigmap".into(), raid_id: "S".into(), session: String::new(), online: true, scav: Some(false) })]);
+        assert!(n.session.is_none(), "an empty one is unknown");
         assert!(n.position.is_none(), "position belongs to the previous map");
     }
 

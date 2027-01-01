@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
-import { bearing, distance, floorOf, mapFor, zoomFor } from "./geo";
+import { bearing, distance, floorOf, mapFor, swing, zoomFor } from "./geo";
 import { usePicture } from "./guides";
 import { useNow } from "./Hideout";
-import { goalOf, MapView, type Card, type Shown, type Snap } from "./MapView";
+import { goalOf, MapView, MATES, type Card, type Shown, type Snap } from "./MapView";
+import { elsewhere } from "./mates";
 import type { Stash, Tag } from "./stash";
 import { rub } from "./ui";
 
@@ -34,7 +35,7 @@ export function OverlayView({ kind }: { kind: "minimap" | "compass" | "item" | "
   if (kind === "stash") return <StashOverlay stash={snap.stash} />;
   return (
     <div onMouseDownCapture={drag} style={{ opacity: snap.overlay.opacity }}>
-      {kind === "minimap" ? <div className="overlay-box"><MapView snap={snap} follow onPin={(p, remove) => void emit("pin", { p, remove })} />{snap.ends && <Left ends={snap.ends} />}{snap.guide && <GuideOverlay guide={snap.guide} />}</div> : kind === "item" ? <ItemOverlay card={snap.card} /> : <Compass snap={snap} />}
+      {kind === "minimap" ? <Minimap snap={snap} /> : kind === "item" ? <ItemOverlay card={snap.card} /> : <Compass snap={snap} />}
     </div>
   );
 }
@@ -93,25 +94,53 @@ function ItemOverlay({ card }: { card?: Card }) {
   return <div className="overlay-box item"><h3>{card.name}</h3>{card.advice && <div className="advice"><b className={`verdict ${card.advice.verdict}`}>{card.advice.verdict}</b><ul>{card.advice.reasons.map((r) => <li key={r}>{r}</li>)}</ul></div>}<dl>{card.prices.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{card.needs.length ? <ul>{card.needs.map((n) => <li key={n}>{n}</li>)}</ul> : !card.advice && <p>Nothing needs this any more</p>}{!!card.barters?.length && <><h4>Barters</h4><ul>{card.barters.map((b) => <li key={b}>{b}</li>)}</ul></>}</div>;
 }
 
+/** The minimap as set up: square or round, north up or turning with the player. Without a position there is nothing to turn. */
+function Minimap({ snap }: { snap: Snap }) {
+  const { position: me, overlay, guide } = snap;
+  const def = mapFor(snap.map), turn = overlay.turn && me && def ? me.yaw + def.coordinateRotation : undefined;
+  const reach = Math.min(window.innerWidth, window.innerHeight) / 2;
+  return (
+    <div className={`overlay-box ${overlay.round && !guide ? "round" : ""}`}>
+      {turn === undefined ? <MapView key="still" snap={snap} follow onPin={(p, remove) => void emit("pin", { p, remove })} />
+        : <><div className="turn" style={{ transform: `rotate(${-turn}deg)`, "--up": `${turn}deg` } as CSSProperties}><MapView key="turn" snap={snap} follow still={{ zoom: zoomFor(def!, overlay.range, reach) + snap.zoom }} /></div>{snap.lost && <output className="lost">{snap.lost}</output>}</>}
+      {snap.ends && <Left ends={snap.ends} />}
+      {guide && <GuideOverlay guide={guide} />}
+    </div>
+  );
+}
+
+/** Degrees of the horizon the compass shows at once. */
+const VIEW = 180;
+const WINDS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+/** A strip of the horizon: where the goal and the squad are, seen from where the player looked at the last screenshot. */
 function Compass({ snap }: { snap: Snap }) {
-  const { position: me, target, overlay, route } = snap;
+  const { position: me, target, overlay, route, squad, session } = snap, { scale } = overlay;
+  useEffect(() => void getCurrentWindow().setSize(new LogicalSize(560 * scale, 84 * scale)).catch(() => {}), [scale]);
   const def = mapFor(snap.map);
   const goal = me && goalOf(snap);
-  // On foot the needle follows the way round the next corner instead of pointing through walls.
+  // On foot the mark follows the way round the next corner instead of pointing through walls.
   const ahead = goal && (route?.points.slice(1).find((p) => distance({ ...p, y: 0 }, me) > 6) ?? goal);
-  const width = Math.min(window.innerWidth, window.innerHeight - 40);
-  if (!def || !me) return <div className="compass"><output>{snap.idle ? "The compass appears here during raids. Hold Alt and drag to move it." : "Press your screenshot key to see your position"}</output></div>;
+  if (!def || !me) return <div className="compass" style={{ zoom: scale }}><output>{snap.idle ? "The compass appears here during raids. Hold Alt and drag to move it." : "Press your screenshot key to see your position"}</output></div>;
   const floor = goal && floorOf(def, goal);
   const lift = goal && !goal.tall && floor !== floorOf(def, me) && goal.y ? (goal.y > me.y ? " ▲ " : " ▼ ") + (floor ?? def.layerLabel ?? "Ground floor") : "";
-  const turn = me.yaw + def.coordinateRotation;
+  // What lies behind waits at the edge it is nearer to.
+  const left = (off: number) => `${50 + (Math.max(-VIEW / 2 + 3, Math.min(VIEW / 2 - 3, off)) / VIEW) * 100}%`;
+  const to = (p: { x: number; z: number }) => swing(me.yaw, bearing(me, { ...p, y: 0 }));
+  // Names of people in the same direction would cover each other, so the nearest keeps it and the others only have their mark.
+  const named: number[] = [];
+  const mates = squad.map((m, i) => ({ m, color: MATES[i % MATES.length] })).filter(({ m }) => m.position && mapFor(m.map) === def && !elsewhere(m, session))
+    .map(({ m, color }) => ({ m, color, off: to(m.position!), far: distance(me, m.position!) })).sort((a, b) => a.far - b.far)
+    .map((x) => ({ ...x, name: !named.some((n) => Math.abs(n - x.off) < 32) && !!named.push(x.off) }));
   return (
-    <div className="compass">
-      <output>{goal ? `${goal.step ? `${goal.step}. ` : ""}${goal.label}: ${Math.round(route ? route.length + route.rest : distance(me, goal))} m${lift}${target.length > 1 && !goal.step ? `, ${target.length} spots` : ""}` : "No target"}</output>
-      {route?.notes[0] && <output className="warn">{route.notes[0]}</output>}
-      <div className="dial" style={{ transform: `scale(${overlay.scale})`, transformOrigin: "top" }}>
-        <div className="turn" style={{ transform: `rotate(${-turn}deg)`, "--up": `${turn}deg` } as CSSProperties}><MapView snap={snap} follow still={{ zoom: zoomFor(def, overlay.range, width / 2) }} /></div>
-        {ahead && <div className="needle" style={{ transform: `rotate(${bearing(me, { ...ahead, y: 0 }) - me.yaw}deg)` }} />}
+    <div className="compass" style={{ zoom: scale }}>
+      <div className="strip">
+        {Array.from({ length: 24 }, (_, i) => i * 15).map((d) => ({ d, off: swing(me.yaw + def.coordinateRotation, d) })).filter(({ off }) => Math.abs(off) < VIEW / 2 - 2)
+          .map(({ d, off }) => <i key={d} className={d % 45 ? "" : "wind"} style={{ left: left(off) }}>{d % 45 ? d : WINDS[d / 45]}</i>)}
+        {mates.map(({ m, color, off, far, name }) => <b key={m.id} className="who" style={{ left: left(off), color, opacity: m.age >= 5 ? 0.45 : 1 }}>{name && <span style={{ transform: `translateX(${off < -70 ? 0 : off > 70 ? -100 : -50}%)` }}>{m.name} {Math.round(far)} m</span>}</b>)}
+        {ahead && <b className="goal" style={{ left: left(to(ahead)) }} />}
       </div>
+      {goal && <output>{`${goal.step ? `${goal.step}. ` : ""}${goal.label}: ${Math.round(route ? route.length + route.rest : distance(me, goal))} m${lift}${target.length > 1 && !goal.step ? `, ${target.length} spots` : ""}`}</output>}
+      {route?.notes[0] && <output className="warn">{route.notes[0]}</output>}
     </div>
   );
 }

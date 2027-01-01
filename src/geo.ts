@@ -50,6 +50,9 @@ export const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Compass-style bearing in degrees, in the same convention as the player's yaw. */
 export const bearing = (a: Vec, b: Vec) => ((Math.atan2(b.x - a.x, b.z - a.z) * 180) / Math.PI + 360) % 360;
 
+/** How far to turn from one bearing to another: negative to the left, positive to the right, never more than half a turn. */
+export const swing = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+
 /** The map drawing, made safe to put into the page. */
 export async function drawing(def: MapDef): Promise<SVGElement | null> {
   if (!def.svgPath) return null;

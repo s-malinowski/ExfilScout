@@ -106,7 +106,9 @@ export function Settings({ refused, update }: { refused: string[]; update: Updat
       <GameFiles /><CleanShots />
       </div></section>
       <section className="group"><h2>Overlays <Info text={"Hold Alt and drag to move an overlay. Outside raids they stay hidden, except for a few seconds after you open one."} /></h2><div>
-      <div className="field">{([["opacity", "Opacity", 0.15, 1, 0.05], ["scale", "Compass size", 0.8, 1.5, 0.05], ["range", "Compass range, m", 25, 100, 5]] as const).map(([k, label, min, max, by]) => <label key={k}>{label} <input type="range" min={min} max={max} step={by} value={overlay[k]} onChange={(e) => void setSetting("overlay", { ...overlay, [k]: Number(e.target.value) })} /> {overlay[k]}</label>)}</div>
+      <div className="field">{([["opacity", "Opacity", 0.15, 1, 0.05], ["scale", "Compass size", 0.8, 1.5, 0.05], ["range", "Minimap range, m", 25, 200, 5]] as const).filter(([k]) => k !== "range" || overlay.turn).map(([k, label, min, max, by]) => <label key={k}>{label} <input type="range" min={min} max={max} step={by} value={overlay[k]} onChange={(e) => void setSetting("overlay", { ...overlay, [k]: Number(e.target.value) })} /> {overlay[k]}</label>)}</div>
+      <div className="field"><label>Minimap</label><Tabs label="Minimap shape" value={overlay.round ? "round" : "square"} onChange={(v) => void setSetting("overlay", { ...overlay, round: v === "round" })} options={[["square", "Square"], ["round", "Round"]]} />
+        <Tabs label="Minimap direction" value={overlay.turn ? "turn" : "north"} onChange={(v) => void setSetting("overlay", { ...overlay, turn: v === "turn" })} options={[["north", "North up"], ["turn", "Turns with me"]]} /><Info text="A minimap that turns shows squad arrows without names, and marks cannot be set on it. Drag the edge of the minimap to resize it." /></div>
       <p>Alt + drag moves an overlay.</p>
       </div></section>
       <section className="group"><h2>Map on your phone <Info text={"Your live map in the phone's browser. Both devices need to be on the same network, and Windows may ask you to allow access once."} /></h2><div><PhoneLink /></div></section>
