@@ -1,4 +1,4 @@
-//! Finds and follows the files the game writes: logs and screenshots. Never writes to them.
+//! Finds and follows the files the game writes: logs and screenshots. Never changes them.
 use crate::{
     logs::{Entry, Event, Parser},
     shots,
@@ -112,6 +112,8 @@ pub struct Now {
     /// When the current raid was created, in log time. None outside raids.
     pub raid: Option<String>,
     pub started: Option<String>,
+    /// Whether the current raid is played as a Scav. None when the log does not tell.
+    pub scav: Option<bool>,
     pub position: Option<shots::Position>,
     /// The last screenshot was taken before the game knew the position.
     pub unplaced: bool,
@@ -121,11 +123,11 @@ impl Now {
     pub fn apply(&mut self, entries: &[Entry]) {
         for e in entries {
             match &e.event {
-                Event::RaidCreated { location, .. } => *self = Now { place: Some(location.clone()), raid: Some(e.at.clone()), ..Default::default() },
+                Event::RaidCreated { location, scav, .. } => *self = Now { place: Some(location.clone()), raid: Some(e.at.clone()), scav: *scav, ..Default::default() },
                 // Offline raids only name the scene.
                 Event::Scene { path } if self.raid.is_none() => *self = Now { place: Some(path.clone()), ..Default::default() },
                 Event::RaidStarted => self.started = Some(e.at.clone()),
-                Event::RaidOver | Event::RaidCancelled | Event::Profile { .. } => (self.raid, self.started, self.position, self.unplaced) = (None, None, None, false),
+                Event::RaidOver | Event::RaidCancelled | Event::Profile { .. } => *self = Now { place: self.place.take(), ..Default::default() },
                 _ => {}
             }
         }
@@ -143,6 +145,16 @@ impl Now {
 fn shot_minute(name: &str) -> Option<String> {
     let (day, rest) = name.split_once('[')?;
     Some(format!("{day} {}", rest.split_once(']')?.0.replace('-', ":")))
+}
+
+/// Screenshots that carry a position, from the minute `from` until the minute `to`. Pictures of menus have no
+/// position in their name, and other files are not the game's, so those are never listed.
+pub fn placed_shots(dir: &Path, from: Option<&str>, to: Option<&str>) -> Vec<PathBuf> {
+    let taken = |name: &str| {
+        let at = shots::parse(name).and(shot_minute(name));
+        at.is_some_and(|t| from.is_none_or(|f| f.get(..16).is_some_and(|f| t.as_str() >= f)) && to.is_none_or(|e| e.get(..16).is_some_and(|e| t.as_str() < e)))
+    };
+    fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| taken(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
 }
 
 #[derive(Default)]
@@ -189,14 +201,14 @@ mod tests {
     fn now_follows_a_raid() {
         let at = |t: &str, event| Entry { at: format!("2026-12-30 {t}:00.000"), event };
         let mut n = Now::default();
-        n.apply(&[at("19:03", Event::RaidCreated { location: "Woods".into(), raid_id: "R".into(), online: true }), at("19:03", Event::Scene { path: "x".into() })]);
+        n.apply(&[at("19:03", Event::RaidCreated { location: "Woods".into(), raid_id: "R".into(), online: true, scav: Some(true) }), at("19:03", Event::Scene { path: "x".into() })]);
         n.screenshot("2026-12-30[19-03]_2.00 (0).png");
-        assert!(n.unplaced && n.position.is_none() && n.place.as_deref() == Some("Woods"));
+        assert!(n.scav == Some(true) && n.unplaced && n.position.is_none() && n.place.as_deref() == Some("Woods"));
         n.screenshot("2026-12-30[19-04]_1.0, 2.0, 3.0_0.0, 0.0, 0.0, 1.0_2.00 (0).png");
         assert!(!n.unplaced && n.position.is_some());
         n.apply(&[at("19:13", Event::Profile { id: "a".into() })]);
-        assert!(n.raid.is_none());
-        n.apply(&[at("19:20", Event::RaidCreated { location: "bigmap".into(), raid_id: "S".into(), online: true })]);
+        assert!(n.raid.is_none() && n.scav.is_none() && n.place.is_some());
+        n.apply(&[at("19:20", Event::RaidCreated { location: "bigmap".into(), raid_id: "S".into(), online: true, scav: Some(false) })]);
         assert!(n.position.is_none(), "position belongs to the previous map");
     }
 
@@ -222,6 +234,12 @@ mod tests {
         let first = |raid| Watcher::default().poll_shots(&shots, Some(raid));
         assert!(first("2026-12-30 09:05:40.000").unwrap().contains("7.0"), "app opened during a raid");
         assert_eq!(first("2026-12-30 09:06:00.000"), None, "screenshot from an earlier raid");
+        for n in ["2026-12-30[09-05]_2.00 (0).png", "holiday.png"] {
+            fs::write(shots.join(n), "").unwrap();
+        }
+        let listed = |from, to| placed_shots(&shots, from, to).len();
+        assert_eq!(listed(None, None), 2, "menus and other pictures stay");
+        assert_eq!((listed(Some("2026-12-30 09:05:40.000"), None), listed(None, Some("2026-12-30 09:05:40.000"))), (1, 1));
         drop(f);
         fs::remove_dir_all(&root).unwrap();
     }

@@ -8,7 +8,7 @@ export type Objective = {
   id: string; type: string; description: string; optional: boolean; count?: number | null; items?: string[]; item?: string; markerItem?: string;
   questItem?: string; foundInRaid?: boolean; zones?: Zone[]; maps?: string[]; possibleLocations?: { map: string; positions: Vec[] }[]; exitName?: string;
   /** Every group has to be met, by any one of its keys. */
-  requiredKeys?: string[][]; useAny?: string[]; usingWeapon?: unknown[]; usingWeaponMods?: unknown[]; wearing?: unknown[]; notWearing?: unknown[];
+  requiredKeys?: string[][]; /** The English description, as the wiki is in English. */ en?: string; useAny?: string[]; usingWeapon?: unknown[]; usingWeaponMods?: unknown[]; wearing?: unknown[]; notWearing?: unknown[];
   /** For "buildWeapon", with `item` as the gun. A value of 0 asks for nothing. */
   containsAll?: string[]; containsCategory?: string[]; buildAttributes?: Record<string, { value: number; compareMethod: string }>;
 };
@@ -23,20 +23,20 @@ export type Task = {
 export type Offer = { trader: string; price: number; priceRUB: number; currency?: string; minTraderLevel?: number; taskUnlock?: string | null; buyLimit?: number };
 export type Slot = { id: string; nameId: string; name: string; required: boolean; filters: { allowedItems: string[] } };
 export type Item = {
-  id: string; name: string; shortName: string; iconLink: string; gridImageLink: string; image512pxLink?: string; basePrice: number; width: number; height: number; types: string[];
-  lastLowPrice: number | null; avg24hPrice: number | null; changeLast48hPercent: number | null; wikiLink?: string;
+  id: string; name: string; /** The English name of a round, which starts with its caliber. */ en?: string; normalizedName?: string; shortName: string; iconLink: string; gridImageLink: string; image512pxLink?: string; basePrice: number; width: number; height: number; types: string[];
+  description?: string; lastLowPrice: number | null; avg24hPrice: number | null; changeLast48hPercent: number | null; wikiLink?: string;
   buyFromTrader: Offer[]; sellToTrader: Offer[]; containsItems?: Stack[] | null;
   weight: number; categories: string[]; conflictingItems?: string[]; conflictingSlotIds?: string[];
   properties?: {
     propertiesType?: string; slots?: Slot[] | null; ergonomics?: number; recoilModifier?: number; recoilVertical?: number; recoilHorizontal?: number; fireRate?: number; capacity?: number;
     allowedAmmo?: string[] | null; fireModes?: string[]; zoomLevels?: number[][] | null; presets?: string[]; defaultPreset?: string | null; baseItem?: string;
-    sightingRange?: number; increaseSize?: Record<string, number> | null; increaseSizeForced?: boolean;
+    uses?: number; sightingRange?: number; increaseSize?: Record<string, number> | null; increaseSizeForced?: boolean;
     class?: number; durability?: number; zones?: string[]; speedPenalty?: number; turnPenalty?: number; ergoPenalty?: number; deafening?: string; blocksHeadset?: boolean;
     armorSlots?: { nameId: string; allowedPlates?: string[]; class?: number }[]; distanceModifier?: number; distortion?: number;
     caliber?: string; ammoType?: string; damage?: number; penetrationPower?: number; armorDamage?: number; projectileCount?: number; initialSpeed?: number; lightBleedModifier?: number; heavyBleedModifier?: number;
   } | null;
 };
-export type Extract = { id: string; name: string; faction: string; position: Vec; outline?: Vec[]; switches?: string[]; transferItem?: Stack | null; [k: string]: unknown };
+export type Extract = { id: string; name: string; /** The English name: rules go by it. */ en?: string; faction: string; position: Vec; outline?: Vec[]; switches?: string[]; transferItem?: Stack | null; [k: string]: unknown };
 export type GameMap = {
   id: string; name: string; normalizedName: string; nameId: string; scenePath: string; raidDuration: number; players: string; description: string;
   bosses: { mob: string; spawnChance: number; spawnLocations: { name: string; chance: number; positions: Vec[] }[] }[];
@@ -58,7 +58,7 @@ export type Trader = { id: string; name: string; normalizedName: string; currenc
 export type Craft = { id: string; station: string; level: number; duration: number; requiredItems: Stack[]; productItem: Stack; taskUnlock?: string | null };
 export type Barter = { id: string; trader: string; minTraderLevel: number; taskUnlock?: string | null; requiredItems: Stack[]; offeredItem: Stack; buyLimit?: number };
 export type Flea = { sellOfferFeeRate: number; sellRequirementFeeRate: number; minPlayerLevel: number };
-export type Named = { id: string; name: string; normalizedName: string };
+export type Named = { id: string; name: string; en?: string; normalizedName: string };
 
 export type Game = {
   categories: Record<string, Named>; tasks: Record<string, Task>; questItems: Record<string, Named>; items: Record<string, Item>; flea: Flea; maps: Record<string, GameMap>;
@@ -91,10 +91,19 @@ export function fillSides(maps: Pick<GameMap, "extracts">[]): void {
   for (const e of all) e.faction ??= all.find((o) => o.faction && (o.id === e.id || o.name === e.name))?.faction ?? "shared";
 }
 
-export async function loadGame(mode: Mode, force = false): Promise<Game> {
+/** The languages of the game whose names can also be read from the screen. */
+export const NAMES: Record<string, string> = { en: "English", cs: "Čeština", de: "Deutsch", es: "Español", fr: "Français", hu: "Magyar", it: "Italiano", pt: "Português", ro: "Română", sk: "Slovenčina", tr: "Türkçe" };
+
+export async function loadGame(mode: Mode, force = false, lang = "en"): Promise<Game> {
   const get = async (name: string) => (await invoke<{ data: any }>("load_data", { mode, name, force })).data;
   const text = async (name: string) => {
-    const [data, en] = await Promise.all([get(name), get(`${name}_en`)]);
+    const [data, en, own] = await Promise.all([get(name), get(`${name}_en`), lang === "en" ? {} as Record<string, string> : get(`${name}_${lang}`)]);
+    for (const t of Object.values<Task>(data.tasks ?? {})) for (const o of t.objectives) o.en = en[o.description] || o.description;
+    for (const m of Object.values<GameMap>(data.maps ?? {})) for (const e of m.extracts) e.en = en[e.name] || e.name;
+    for (const c of Object.values<Named>(data.itemCategories ?? {})) c.en = en[c.name] || c.name;
+    for (const i of Object.values<Item>(data.items ?? {})) if (i.properties?.ammoType) i.en = en[i.name] || i.name;
+    // What has no translation stays in English.
+    for (const k in own) if (own[k]) en[k] = own[k];
     return translate(data, en);
   };
   const [tasks, maps, items, stations, traders, crafts, barters] = await Promise.all([

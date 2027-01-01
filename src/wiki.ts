@@ -70,8 +70,8 @@ export const words = (s: string) => new Set(s.toLowerCase().replace(/\b[a-z]+\b/
  * Pictures and sentences for each objective, by the words they share. A word all objectives have says nothing.
  * What fits no objective better than the others is left out, so it can be shown for the task as a whole.
  */
-export function assign(guide: Guide, objectives: Pick<Objective, "id" | "description">[]): Record<string, { steps: string[]; photos: Photo[] }> {
-  const own = objectives.map((o) => words(o.description)), weight = (w: string) => 1 / own.filter((o) => o.has(w)).length;
+export function assign(guide: Guide, objectives: Pick<Objective, "id" | "description" | "en">[]): Record<string, { steps: string[]; photos: Photo[] }> {
+  const own = objectives.map((o) => words(o.en ?? o.description)), weight = (w: string) => 1 / own.filter((o) => o.has(w)).length;
   const out = Object.fromEntries(objectives.map((o) => [o.id, { steps: [] as string[], photos: [] as Photo[] }]));
   const best = (text: string): string[] => {
     const found = [...words(text)], score = own.map((o) => found.reduce((n, w) => n + (o.has(w) ? weight(w) : 0), 0)), top = Math.max(0, ...score);

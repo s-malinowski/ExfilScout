@@ -8,7 +8,7 @@ import { about, useGuide } from "./guides";
 import { DEFAULTS, goalOf, useMarks, type Card, type MapPrefs, type Overlay, type Shown, type Snap } from "./MapView";
 import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, coop, damage, fleaPrice, needs, toll, trend } from "./logic";
 import { matchGrid, matchItem, type Word } from "./match";
-import { outline, renew, type Plan } from "./raid";
+import { exits, outline, renew, waysOut, type Plan } from "./raid";
 import { judge, type Stash } from "./stash";
 import { useStore } from "./state";
 import { rub } from "./ui";
@@ -27,7 +27,7 @@ type Sweep = { lines: Word[][]; ticks: [number, number][]; run: number; look: nu
 
 /** Builds the shared picture of the map, publishes it, and answers hotkeys. Mounted once, in the main window. */
 export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav: Nav } {
-  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, guard, status, inRaid, setProblem } = useStore();
+  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, guard, status, inRaid, raidStart, scav, setProblem } = useStore();
   const map = useMemo(() => game && Object.values(game.maps).find((m) => m.normalizedName === name), [game, name]);
   const saved = docs[`map:${name}`] as Partial<MapPrefs> | undefined;
   const prefs = useMemo(() => ({ ...DEFAULTS, ...saved }), [saved]);
@@ -95,13 +95,15 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
     if (!game || !map) return;
     if (target.length && !target[0].step) settled.current = true;
     const all = outline(game, status, docs, map, plan?.map === map.id ? plan : { map: map.id, skip: [], exit: "", packed: [] });
-    const goals = renew(all.goals, target, !settled.current);
-    if (!goals || !all.exits.length) return;
+    const goals = renew(all.goals, target, !settled.current, scav), ends = scav ? waysOut(map, "", true).exits : all.exits;
+    if (!goals || !ends.length) return;
     let live = true;
-    const out = all.exits.map((e) => ({ ...e.position, label: e.name }));
+    const out = ends.map((e) => ({ ...e.position, label: e.name }));
     void guard(arrange(map, nav, goals, out, owned, position).then((r) => live && ((settled.current = true), setTarget(r.targets))));
     return () => void (live = false);
-  }, [placed, target, game, map, plan, status, docs, nav, owned, guard, setTarget]);
+  }, [placed, scav, target, game, map, plan, status, docs, nav, owned, guard, setTarget]);
+  // The way out of a Scav must not lead the PMC in the next raid.
+  useEffect(() => (scav ? () => setTarget([]) : undefined), [scav, setTarget]);
 
   const [page, setPage] = useState<number>();
   const goal = goalOf({ position, target, route }), task = goal?.task ? game?.tasks[goal.task] : undefined;
@@ -126,10 +128,11 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
 
   const areas = useMemo(() => (prefs.on.includes("hazards") ? (map?.hazards ?? []).filter((h) => h.outline?.length).map((h) => ({ title: h.name, outline: h.outline! })) : []), [map, prefs]);
   const set = boot?.settings.overlay as Partial<Overlay> | undefined;
+  const ends = inRaid && map && raidStart ? raidStart + map.raidDuration * 60_000 : undefined;
   const snap = useMemo<Snap>(() => {
     const overlay = { ...OVERLAY, ...set };
-    return { map: name, marks, areas, size: prefs.size, position, target, squad, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, route, guide };
-  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, set, faded, card, stash, pins, zoom, inRaid]);
+    return { map: name, marks, areas, size: prefs.size, position, target, squad, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, ends, route, guide };
+  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, set, faded, card, stash, pins, zoom, inRaid, ends]);
   useEffect(() => {
     const t = setTimeout(() => void guard(invoke("publish", { snap }).then(() => {
       const at = popup.current;
@@ -163,7 +166,8 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
     }
     if (a === "zoomIn" || a === "zoomOut") setZoom((z) => z + (a === "zoomIn" ? 0.5 : -0.5));
     if (a === "extract" && position && map) {
-      const shown = map.extracts.filter((e) => prefs.on.includes(e.faction));
+      // The layers decide only while it is not known who is being played.
+      const shown = scav === undefined ? map.extracts.filter((e) => prefs.on.includes(e.faction)) : exits(map, scav);
       // Hardly anyone gets out through a co-op extract, so those come last.
       const near = [...shown].sort((x, y) => Number(coop(x)) - Number(coop(y)) || distance(position, x.position) - distance(position, y.position));
       const next = near[step.current++ % near.length];

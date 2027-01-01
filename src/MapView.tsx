@@ -27,7 +27,7 @@ export type Target = Vec & { label: string; task?: string; objective?: string; s
 export type Shown = { title: string; text: string; needs: string[]; steps: string[]; shot?: Shot; n: number; of: number; note?: string };
 export type Mate = { id: string; name: string; map: string; position?: Position; active: string[]; needs: string[] };
 export type Overlay = { opacity: number; range: number; scale: number };
-export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; route?: Route; guide?: Shown };
+export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; /** When the raid time runs out, in ms. */ ends?: number; route?: Route; guide?: Shown };
 export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
 const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];
 
@@ -56,7 +56,7 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
     for (const e of map.extracts) {
       if (!on.has(e.faction)) continue;
       const cost = toll(e, game.items);
-      const more = [cost?.full, SWITCHED.has(e.name) && "needs a switch turned on"].filter(Boolean).join(", ");
+      const more = [cost?.full, SWITCHED.has(e.en ?? e.name) && "needs a switch turned on"].filter(Boolean).join(", ");
       out.push({ p: e.position, layer: e.faction, title: e.name, more: more && more[0].toUpperCase() + more.slice(1), glyph: "↗", label: alone(e.position) ? (cost ? `${e.name}, ${cost.short}` : e.name) : undefined });
     }
     if (on.has("transits")) for (const t of map.transits) out.push({ p: t.position, layer: "transits", title: t.description, glyph: "⇄" });
@@ -104,7 +104,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
   useEffect(() => {
     if (!def || !host.current) return;
     const m = L.map(host.current, { crs: crs(def), minZoom: def.minZoom - 1, maxZoom: def.maxZoom + 2, zoomSnap: 0.25, zoomControl: false, preferCanvas: true, attributionControl: !fixed, dragging: !fixed, scrollWheelZoom: !fixed });
-    if (!fixed) m.attributionControl.setPrefix(false).addAttribution(`Map: ${text(def.author)}, tarkov.dev, CC BY-NC-SA 4.0`);
+    if (!fixed) m.attributionControl.setPrefix(false).addAttribution(text(`Map: ${def.author}, tarkov.dev, CC BY-NC-SA 4.0`));
     const bounds = box(def.bounds);
     // The main window floats its task list over the left edge.
     m.fitBounds(bounds, padded ? { paddingTopLeft: [330, 56], paddingBottomRight: [20, 20] } : {});

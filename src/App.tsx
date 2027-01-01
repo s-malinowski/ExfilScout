@@ -8,15 +8,17 @@ import { GuideView } from "./Guide";
 import { buildFor, Guns, NEED } from "./Guns";
 import { Hideout, useNow } from "./Hideout";
 import { findItems, Items } from "./Items";
+import { Keys } from "./Keys";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useLive } from "./live";
-import { packing, spots, taskMaps, trips } from "./logic";
+import { packing, resultsOf, spots, taskMaps, trips } from "./logic";
 import { COLORS, DEFAULTS, goalOf, LAYERS, MapView, type MapPrefs, type Mark, type Snap } from "./MapView";
 import { Objectives, Quests, StateSelect } from "./Quests";
 import { Raids } from "./Raids";
 import { MODE_NAMES, Settings } from "./Settings";
-import { Stats } from "./Stats";
+import { Setup } from "./Setup";
+import { Outcome, Stats } from "./Stats";
 import { useStore } from "./state";
 import { Traders } from "./Traders";
 import { useUpdate } from "./update";
@@ -26,7 +28,7 @@ import type { Objective, Task } from "./data";
 import type { Nav } from "./way";
 import { Ways } from "./Ways";
 
-const PAGES = { map: "Map", raids: "Raids", quests: "Tasks", items: "Items", ammo: "Ammo", guns: "Guns", gear: "Gear", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
+const PAGES = { map: "Map", raids: "Raids", quests: "Tasks", items: "Items", keys: "Keys", ammo: "Ammo", guns: "Guns", gear: "Gear", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
 type Page = keyof typeof PAGES;
 
 function TaskCard({ task, map, onBuild }: { task: Task; map?: string; onBuild: (o: Objective) => void }) {
@@ -55,6 +57,14 @@ function Trips({ map }: { map?: string }) {
     const to = t.maps.find((m) => game.maps[m])!, here = !!map && t.maps.includes(map);
     return <li key={to}><button aria-pressed={here} title={t.tasks.map((x) => x.name).join("\n")} onClick={() => { if (!here) setTarget([]), setMap(game.maps[to].normalizedName); }}><b>{game.maps[to].name}</b><span>{t.tasks.length === 1 ? "1 task" : `${t.tasks.length} tasks`}<small>{t.whole.length ? `${t.whole.length} can be finished` : ""}</small></span></button></li>;
   })}</ol></details>;
+}
+
+/** Asks about the raid that just ended, until it is answered or an hour old. */
+function LastRaid() {
+  const { game, raids, docs } = useStore();
+  const now = useNow(30_000), raid = raids.find((r) => !r.hidden);
+  if (!raid?.ended_at || resultsOf(docs)[raid.raid_id] || now - Date.parse(raid.ended_at.replace(" ", "T")) > 3_600_000) return null;
+  return <div className="last-raid"><b>{Object.values(game?.maps ?? {}).find((m) => m.nameId.toLowerCase() === raid.location.toLowerCase())?.name ?? raid.location}</b><Outcome raid={raid.raid_id} /></div>;
 }
 
 /** What to take along, shown before the raid as soon as a map is picked. */
@@ -106,6 +116,7 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
       <aside className="side tasks">
         <select className="pick-map" aria-label="Map" value={name} onChange={(e) => (setTarget([]), setDraft(undefined), setGaps([]), setMap(e.target.value))}>{maps.flatMap((m) => [m.key, ...(m.altMaps ?? [])]).map((k) => [k, game && Object.values(game.maps).find((m) => m.normalizedName === k)?.name] as const).filter(([, n]) => n).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
         {map && <small>{map.raidDuration} min raid, {map.players} players</small>}
+        {!inRaid && <LastRaid />}
         {!inRaid && <Trips map={map?.id} />}
         {map && <Bring map={map.id} />}
         {["On this map", "Any map", "Other maps"].map((g) => {
@@ -132,7 +143,7 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
       {task && reading && !layers && <aside className="side layers"><h3>{task.name}</h3><GuideView key={task.id} task={task} objective={goal!.objective} /></aside>}
       {layers && <aside className="side layers">
         <h3>Show on the map <Info text="Alt + right click marks a spot, up to three. Right click a mark to remove it. Marks also show on the minimap, compass and phone." /></h3>
-        <div className="chips">{LAYERS.map(([k, label]) => <button key={k} aria-pressed={prefs.on.includes(k)} disabled={!has[k]} title={has[k] ? undefined : k === "owned" ? "Mark keys you own on the Items page first" : "Nothing to show on this map"} style={{ "--c": COLORS[k] ?? "var(--dim)" } as CSSProperties} onClick={() => save({ on: flip(prefs.on, k) })}>{label}</button>)}</div>
+        <div className="chips">{LAYERS.map(([k, label]) => <button key={k} aria-pressed={prefs.on.includes(k)} disabled={!has[k]} title={has[k] ? undefined : k === "owned" ? "Mark keys you own on the Keys page first" : "Nothing to show on this map"} style={{ "--c": COLORS[k] ?? "var(--dim)" } as CSSProperties} onClick={() => save({ on: flip(prefs.on, k) })}>{label}</button>)}</div>
         <label>Marker size <input type="range" min={0.6} max={2} step={0.1} value={prefs.size} onChange={(e) => save({ size: Number(e.target.value) })} /></label>
         {map && map.btrStops.length > 0 && prefs.on.includes("btr") && <><h3>BTR seen at stop</h3><div className="field">{map.btrStops.map((_, i) => <button key={i} aria-pressed={seen?.map === map.id && seen.stop === i} onClick={() => setSeen({ map: map.id, stop: i, time: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) })}>{i + 1}</button>)}</div></>}
         {map && <Ways key={map.id} map={map} nav={nav} draft={draft} setDraft={setDraft} setGaps={setGaps} />}
@@ -150,12 +161,13 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
 
 /** Tells at a glance whether the app sees the game. */
 function GameStatus({ onSettings }: { onSettings: () => void }) {
-  const { boot, game, map: name, inRaid, raidStart } = useStore();
+  const { boot, game, map: name, inRaid, raidStart, scav } = useStore();
   const now = useNow();
   if (boot && !boot.logs?.exists) return <button className="state bad" onClick={onSettings}>Game logs not found</button>;
   const map = game && Object.values(game.maps).find((m) => m.normalizedName === name);
   const left = map && raidStart ? Math.ceil(map.raidDuration - (now - raidStart) / 60_000) : 0;
-  return <span className={`state ${inRaid ? "live" : ""}`}>{inRaid ? `${map?.name ?? "In raid"}${left > 0 ? `, ${left} min left` : ""}` : "Not in raid"}</span>;
+  const time = `${scav ? "≤ " : ""}${left} min left`, text = inRaid ? `${map?.name ?? "In raid"}${scav ? ", Scav" : ""}${left > 0 ? `, ${time}` : ""}` : "Not in raid";
+  return <span className={`state ${inRaid ? "live" : "idle"}`} title={text}>{inRaid && left > 0 ? <><span className="place">{map?.name ?? "In raid"}</span>{time}</> : text}</span>;
 }
 
 export function App() {
@@ -176,14 +188,14 @@ export function App() {
         <div className="right">
           {update.version && <button className="new" disabled={update.installing} aria-label={`Update to ${update.version}`} title={`Version ${update.version}${boot?.settings.autoUpdate === false ? "" : " installs when you close ExfilScout"}. Click to restart into it now`} onClick={() => void update.install()}><Glyph n="update" /></button>}
           <GameStatus onSettings={() => setPage("settings")} />
-          <button className="pin-top" aria-pressed={top} title="Keep ExfilScout above other windows" onClick={() => (setTop(!top), void getCurrentWindow().setAlwaysOnTop(!top))}>On top</button>
+          <button className="pin-top" aria-pressed={top} aria-label="On top" title="Keep ExfilScout above other windows" onClick={() => (setTop(!top), void getCurrentWindow().setAlwaysOnTop(!top))}><Glyph n="pin" /></button>
           <select aria-label="Profile" value={profile?.id ?? ""} onChange={(e) => void setSetting("profile", Number(e.target.value))}>{boot?.profiles.map((p) => <option key={p.id} value={p.id}>{p.name === MODE_NAMES[p.mode] ? p.name : `${p.name} (${MODE_NAMES[p.mode]})`}</option>)}</select>
         </div>
       </nav>
       <main key={page}>
         {update.installing && <div role="status" className="alert calm">Updating to {update.version}. ExfilScout restarts by itself.</div>}
         {problem && <div role="alert" className="alert"><span>{problem}</span><Copy label="Copy a problem report" title="App and Windows version, screen size and the last errors. Nothing about you." text={() => report(profile ? MODE_NAMES[profile.mode] : "no profile")} /><button onClick={() => setProblem(undefined)}>Close</button></div>}
-        <Safe report={() => report(profile ? MODE_NAMES[profile.mode] : "no profile")}>{page === "settings" ? <Settings refused={refused} update={update} /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} nav={nav} onBuild={onBuild} />, raids: <Raids onMap={() => setPage("map")} />, quests: <Quests onMap={() => setPage("map")} onBuild={onBuild} />, items: <Items />, ammo: <Ammo onGuns={(n) => (setNeed({ ...NEED, ...n }), setDoc("build", null), setPage("guns"))} />, guns: <Guns need={need} setNeed={setNeed} />, gear: <Gear />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}</Safe>
+        <Safe report={() => report(profile ? MODE_NAMES[profile.mode] : "no profile")}>{page === "settings" ? <Settings refused={refused} update={update} /> : page === "map" && boot?.settings.setup === false ? <Setup /> : !game ? <p className="loading">{problem ? <button onClick={() => (setProblem(undefined), void guard(loadData()))}>Download game data again</button> : "Downloading game data…"}</p> : { map: <MapPage snap={snap} prefs={prefs} nav={nav} onBuild={onBuild} />, raids: <Raids onMap={() => setPage("map")} />, quests: <Quests onMap={() => setPage("map")} onBuild={onBuild} />, items: <Items />, keys: <Keys onMap={() => setPage("map")} />, ammo: <Ammo onGuns={(n) => (setNeed({ ...NEED, ...n }), setDoc("build", null), setPage("guns"))} />, guns: <Guns need={need} setNeed={setNeed} />, gear: <Gear />, hideout: <Hideout />, traders: <Traders />, stats: <Stats /> }[page]}</Safe>
       </main>
     </div>
   );

@@ -1,12 +1,11 @@
 import { holding } from "./advice.ts";
-import { bestTrader, needs, sale, sameFaction, type Access } from "./logic.ts";
+import { bestTrader, MONEY, needs, sale, sameFaction, type Access } from "./logic.ts";
 import type { Spot } from "./match.ts";
 import type { Item } from "./data.ts";
 
 /** now: an accepted task or the next hideout level wants it; later: something after that; ask: could not be told. */
 export type Tag = { x: number; y: number; kind: "now" | "later" | "sell" | "price" | "ask"; text: string; sub?: string };
 export type Stash = { tags: Tag[]; total: number; key: string };
-const MONEY = "543be5dd4bdc2deb348b4569";
 /** "12k" fits in one cell, "12,345 ₽" does not. */
 export const brief = (n: number) => (n >= 999_500 ? `${(n / 1e6).toFixed(1)}M` : n >= 9_950 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 

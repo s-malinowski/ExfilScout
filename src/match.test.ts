@@ -33,3 +33,9 @@ test("finds nothing on empty cells and other text", () => {
   assert.deepEqual(hit(label(0.5, -2.5, "Cordura"), label(-0.2, -0.5, "PSU")), []);
   assert.deepEqual(hit(line(0, 0, "Search Inspect"), line(-4, -3, "SORT TABLE")), []);
 });
+
+test("reads names with letters English does not have", () => {
+  const own = [item("Schalldämpfer für MP9", "Dämpfer"), item("Žlutá přístupová karta", "Žlutá"), item("Große Tasche", "Große")];
+  // As an engine for English reads them, and as one that knows the letters does.
+  for (const [text, name] of [["Zluta pristupova karta", own[1]], ["Žlutá přístupová karta", own[1]], ["Schalldampfer fur MP9", own[0]], ["Grosse Tasche", own[2]]] as const) assert.deepEqual(matchItem(own, [line(0.3, -0.5, text)]), [name]);
+});

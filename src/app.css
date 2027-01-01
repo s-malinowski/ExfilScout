@@ -193,6 +193,8 @@ textarea { width: 100%; min-height: 90px; font: 12px/1.4 Consolas, monospace; co
 .step { display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #1d1606; font: 700 11px/1 "Segoe UI", sans-serif; } .hint small { display: block; color: #f7dc93; margin-top: 3px; } .hint .field { margin-top: 7px; } .hint button { min-height: 28px; padding: 2px 10px; color: var(--text); }
 .fix { display: flex; justify-content: space-between; } textarea { width: 100%; font: 12px/1.4 Consolas, monospace; color: inherit; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); padding: 6px; }
 .compass .warn { position: fixed; bottom: 6px; z-index: 1; font-size: 12px; color: var(--gold); white-space: normal; text-align: center; max-width: 92%; }
+.outcome { display: inline-flex; gap: 4px; } .outcome button { min-height: 28px; padding: 2px 10px; } .outcome .died[aria-pressed="true"] { background: #4d2620; color: #ffb3a8; } .last-raid { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.settings > .field { margin-top: 22px; } .left { position: absolute; top: 6px; left: 6px; z-index: 1000; padding: 2px 8px; border-radius: 6px; background: #161918d9; font: 600 14px/1.4 var(--head); } .left.low { color: var(--bad); }
 .guide-overlay { position: absolute; inset: 0; z-index: 1200; overflow: hidden; padding: 12px; background: #161918f0; display: flex; flex-direction: column; gap: 6px; } .guide-overlay figure { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; } .guide-overlay img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } .guide-overlay figcaption { font-size: 13px; } .guide-overlay figcaption small { display: block; } .guide-overlay li { font-size: 13px; } .guide-overlay .page-no { position: absolute; top: 12px; right: 14px; }
 @media (max-width: 1100px) { .with-layers .hint { left: 280px; right: 410px; transform: none; padding: 8px 10px; } .plan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
 /* Pictures for words, and explanations behind a question mark. */
@@ -201,3 +203,9 @@ textarea { width: 100%; min-height: 90px; font: 12px/1.4 Consolas, monospace; co
 .info:hover::after, .info:focus::after { content: attr(data-tip); position: absolute; z-index: 1200; top: 22px; left: 0; width: max-content; max-width: 260px; padding: 9px 12px; border-radius: var(--r); background: #2b312f; color: var(--text); font: 400 13px/1.45 "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; text-align: left; box-shadow: 0 6px 20px #0009; }
 .legend { color: var(--dim); font-size: 12px; margin-left: auto; } .legend i:not(:first-child) { margin-left: 8px; }
 .plan .list button small { display: block; white-space: normal; margin-top: 2px; }
+.pin-top .glyph { margin: 0; }
+.shell { grid-template-columns: minmax(0, 1fr); } nav > button, nav .logo, nav h1 { flex: none; } nav .right { min-width: 0; } .state { min-width: 0; overflow: hidden; } .state::before { flex: none; }
+/* Twelve pages have to fit next to each other. Outside a raid the dot says enough. */
+@media (max-width: 1420px) { nav h1 { margin-right: 4px; font-size: 16px; } nav > button { padding: 0 9px; } .state.idle { font-size: 0; } }
+@media (max-width: 1200px) { nav h1, .state .place { display: none; } nav > button { padding: 0 7px; } }
+@media (max-width: 980px) { nav { padding: 0 8px; } nav > button { padding: 0 4px; font-size: 12.5px; } }

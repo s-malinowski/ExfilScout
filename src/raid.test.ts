@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exits, kit, order, outline, PAID, rankMaps, renew, stops } from "./raid.ts";
+import { exits, kit, order, outline, PAID, rankMaps, renew, stops, waysOut } from "./raid.ts";
 
 const p = (x: number, z = 0) => ({ x, y: 0, z });
 const spot = (id: string, map: string, x: number, more: object = {}) => ({ id, type: "visit", description: id, optional: false, maps: [map], zones: [{ id, map, position: p(x) }], ...more });
@@ -60,6 +60,13 @@ test("co-op and paid extracts are a way out only when asked for", () => {
   assert.deepEqual(out("Friendship Bridge (Co-Op)"), ["Friendship Bridge (Co-Op)"]);
 });
 
+test("a Scav leaves by other extracts than a PMC", () => {
+  const m = map("woods", { extracts: [{ id: "p", name: "Outskirts", faction: "pmc" }, { id: "s", name: "Scav Bunker", faction: "scav" }, { id: "b", name: "Friendship Bridge (Co-Op)", faction: "shared" }, { id: "r", name: "Road", faction: "shared" }] }) as any;
+  const out = (scav?: boolean, chosen = "") => waysOut(m, chosen, scav).exits.map((e) => e.name);
+  assert.deepEqual([out(), out(false), out(true)], [["Outskirts", "Road"], ["Outskirts", "Road"], ["Scav Bunker", "Road"]], "a PMC while it is not known");
+  assert.deepEqual(out(true, "Outskirts"), ["Scav Bunker", "Road"], "the PMC's way out is not open to a Scav");
+});
+
 test("the first position of a raid orders the stops again, but keeps what was chosen", () => {
   const goals = ["a", "b"].map((objective) => ({ objective })) as any, names = (t: object[], first: boolean) => renew(goals, t, first)?.map((g) => g.objective);
   assert.deepEqual(names([], true), ["a", "b"], "nothing planned");
@@ -68,6 +75,9 @@ test("the first position of a raid orders the stops again, but keeps what was ch
   assert.equal(names([{ objective: "b" }], true), undefined, "picked by hand");
   assert.equal(names([], false), undefined, "cleared during the raid");
   assert.equal(renew([], [], true), undefined, "no tasks here");
+  const scav = (t: object[], first: boolean) => renew(goals, t, first, true);
+  assert.deepEqual([scav([], true), scav([{ objective: "b", step: 1, open: true }], true)], [[], []], "a Scav does no tasks, also when a PMC raid was planned");
+  assert.deepEqual([scav([{ objective: "b" }], true), scav([], false)], [undefined, undefined], "picked by hand, or settled already");
 });
 
 test("only open objectives with a place become stops", () => {

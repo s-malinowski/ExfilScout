@@ -2,6 +2,8 @@
 use std::{fs, path::Path, sync::{atomic::{AtomicU32, Ordering}, Arc}, time::Duration};
 
 const FILES: [&str; 8] = ["tasks", "maps", "items", "hideout", "traders", "crafts", "barters", "prices"];
+/// Languages of the game whose names the app can also read from the screen.
+const LANGUAGES: [&str; 11] = ["en", "cs", "de", "es", "fr", "hu", "it", "pt", "ro", "sk", "tr"];
 const MAX_AGE: Duration = Duration::from_secs(15 * 60);
 
 fn agent() -> Result<ureq::Agent, String> {
@@ -12,7 +14,7 @@ fn agent() -> Result<ureq::Agent, String> {
 /// `name` is an endpoint, optionally with a language suffix such as `tasks_en`.
 pub fn load(cache: &Path, mode: &str, name: &str, force: bool) -> Result<String, String> {
     let (base, lang) = name.split_once('_').unwrap_or((name, "en"));
-    if !crate::store::MODES.contains(&mode) || !FILES.contains(&base) || lang != "en" {
+    if !crate::store::MODES.contains(&mode) || !FILES.contains(&base) || !LANGUAGES.contains(&lang) {
         return Err(format!("Unknown data: {mode}/{name}"));
     }
     let file = cache.join(format!("{mode}-{name}.json"));
@@ -53,6 +55,14 @@ fn download(url: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_only_for_known_files() {
+        let dir = std::env::temp_dir();
+        for (mode, name) in [("regular", "items_xx"), ("regular", "items_../en"), ("regular", "secrets"), ("arena", "items_de")] {
+            assert!(load(&dir, mode, name, false).unwrap_err().starts_with("Unknown data"));
+        }
+    }
 
     #[test]
     fn overlapping_saves_all_succeed() {

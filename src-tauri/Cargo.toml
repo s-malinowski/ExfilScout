@@ -1,6 +1,6 @@
 [package]
 name = "exfilscout"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 license = "MIT"
 description = "Free companion app for Escape from Tarkov"
@@ -33,4 +33,4 @@ strip = true
 
 [dependencies.windows]
 version = "0.62"
-features = ["Data_Xml_Dom", "Foundation", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"]
+features = ["Data_Xml_Dom", "Foundation", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]

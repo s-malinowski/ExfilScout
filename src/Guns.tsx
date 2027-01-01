@@ -36,7 +36,7 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Mat
 const ergo = (i?: Item) => i?.properties?.ergonomics ?? 0;
 const kick = (i?: Item) => (i?.properties?.recoilModifier ?? 0) * 100;
 const points = (i: Item) => ergo(i) - kick(i);
-const kind = (game: Game, g: Item) => { const n = game.categories[g.categories[0]]?.name ?? ""; return KINDS[n] ?? n; };
+const kind = (game: Game, g: Item) => { const c = game.categories[g.categories[0]], n = c?.en ?? c?.name ?? ""; return KINDS[n] ?? n; };
 const factory = (items: Game["items"], g: Item): Node => { const p = items[g.properties?.defaultPreset ?? ""]; return (p && assemble(items, p)) || { id: g.id, parts: {} }; };
 const Photo = ({ items, gun }: { items: Game["items"]; gun: Item }) => { const whole = items[gun.properties?.defaultPreset ?? ""] ?? gun; return <span className="photo"><img src={whole.image512pxLink ?? whole.gridImageLink} alt="" loading="lazy" /></span>; };
 

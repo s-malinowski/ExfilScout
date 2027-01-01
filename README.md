@@ -9,11 +9,11 @@ Made in spare time. Game patches can break parts of it until they are updated.
 ## What it does
 
 - **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
-- **Guide me**: rings the spots of a task on the map and shows the way and the distance. On Customs the way leads around walls and buildings, up stairs, and past locked rooms and mines, and says which key a door needs. Other maps show a straight line until you switch ways on under Layers.
-- **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. Your first screenshot in every raid puts the stops into the best order from where you spawned, also without a plan.
+- **Guide me**: rings the spots of a task on the map and shows the way and the distance. On Customs, Factory, Interchange, Lighthouse, Shoreline and Woods the way leads around walls and buildings, up stairs, and past locked rooms and mines, and says which key a door needs. Other maps show a straight line. Where they have a drawing, ways can be switched on under Layers.
+- **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. Your first screenshot in every raid puts the stops into the best order from where you spawned, also without a plan. As a Scav you are led to the nearest Scav extract instead.
 - **Guides**: steps and pictures for a task from the Escape from Tarkov Wiki, matched to its objectives. They open when you click a task spot, in the plan, on the Tasks page, and over the minimap. A guide is downloaded when you open it or start a plan with its task, and then stays on your computer.
 - **Bring**: before a raid, pick the map and see which markers, items, keys and gear your accepted tasks need there.
-- **Overlays**: a minimap and a compass that stay above the game and leave the screen outside raids.
+- **Overlays**: a minimap with the raid time left and a compass, which stay above the game and leave the screen outside raids.
 - **Tasks**: reads accepted, finished and failed tasks from the game logs. Regular, PvE and seasonal characters are kept apart.
 - **Price check**: point at an item and press a key, or just hover. Tells you to keep, use or sell it and why: tasks and hideout levels now and later, found in raid, keys, crafts and barters worth more than the sale. Shows the flea price, the best trader, the 48-hour trend, which tasks and hideout stations need it, and barters that take it. For ammo also penetration, damage and bleeding.
 - **Ammo**: every round by caliber, with penetration, damage, bleeding and where to buy it. Search by round, caliber or gun, filter by the armor class it goes through (a rule of thumb), bleeding or what you can buy now, and click a column to sort.
@@ -24,7 +24,10 @@ Made in spare time. Game patches can break parts of it until they are updated.
 - **How to get it**: click a locked offer to see the trader level, tasks, barter or craft that opens it.
 - **Keep or sell**: open your stash, a case or the stash search and press Alt+S. Every item gets a mark: keep (a task, the hideout or a key you still need, and how many), sell (where and for how much), or check when the name could mean two things. It looks for the found-in-raid tick as well, so flea market prices are only shown for items you can list there. It reads the picture again after you scroll.
 - **Where to go**: maps ranked by how many of your accepted tasks you can move forward there in one raid.
-- **Notifications**: Windows tells you when a craft or a timer ends, but never during a raid.
+- **Notifications**: Windows tells you when a craft, a timer, a station, the bitcoin farm or the water collector is done, and when a trader restocks whose offer you starred, but never during a raid.
+- **Keys**: every key with the doors it opens, the tasks that need it, its price, and whether you have it.
+- **Raid results**: after a raid, one click says whether you survived. Stats show how often you do, also for each map, with Scav raids counted apart.
+- **Game language**: the interface is in English. Names from the game can be in eleven languages, so the app and the price check match your game.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
 
 ![A gun in the builder with its parts, the best build for less recoil and the price ladder](docs/guns.png)
@@ -35,7 +38,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 
 ## Is it safe?
 
-ExfilScout reads the log files and screenshots the game writes to disk. The price check takes a small picture of the screen around the cursor and reads it with Windows text recognition; the picture is not saved or sent. Marking your stash with Alt+S does the same with the whole screen, only while the marks are on. The app never touches game memory, network traffic or game files.
+ExfilScout reads the log files and screenshots the game writes to disk. The price check takes a small picture of the screen around the cursor and reads it with Windows text recognition; the picture is not saved or sent. Marking your stash with Alt+S does the same with the whole screen, only while the marks are on. The app never touches game memory, network traffic or game files. Screenshots stay where they are unless you ask in Settings to clear them: then the ones that show your position go to the Recycle Bin.
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
@@ -44,8 +47,8 @@ The app downloads game data from json.tarkov.dev and maps from tarkov.dev, guide
 ## First run
 
 1. In the game, bind a screenshot key under Settings, Controls, and use borderless mode.
-2. In ExfilScout, open Settings, check both folders, then choose **Import from logs**.
-3. Set your level and faction there, trader levels under Traders, and station levels under Hideout.
+2. ExfilScout opens with the first steps: pick the language of your game, check both folders, choose **Import from logs**, then set your level and faction.
+3. Set trader levels under Traders, and station levels under Hideout.
 4. Press the screenshot key in a raid to see your position.
 
 The installer is not signed, so Windows SmartScreen may warn about it.
@@ -77,8 +80,12 @@ Hold Alt and drag to move an overlay. Alt + right click on the map or minimap ma
 
 - Your position updates only when you take a screenshot. The game does not report it any other way.
 - The game does not log your level, trader levels or hideout, so you set them by hand.
-- The price check reads English item names only. A few items with very small or unusual names are not recognised.
-- Ways on foot are read from the map drawing, which has no heights and leaves out some doors, fences and rooms. An entrance the drawing does not show can be a few metres off. Under Layers you can add walls, openings and dangerous places, share them as text, and list places without a known way. Only Customs was checked in detail; Labs, Labyrinth and Icebreaker have no drawing.
+- The raid time left is the most it can be. A Scav joins later, and the clock starts again when you rejoin a raid.
+- Scav raids are told apart by the profile id in the logs. For raids saved by an older version, import your logs once more in Settings.
+- The game does not log how a raid ended, so you mark it.
+- The price check reads names in the language chosen in Settings: English, Czech, French, German, Hungarian, Italian, Portuguese, Romanian, Slovak, Spanish or Turkish. It works best when Windows has that language too. It was tried in the game in English only. Guides and some new tasks are always in English.
+- A few items with very small or unusual names are not recognised.
+- Ways on foot are read from the map drawing, which has no heights and leaves out some doors, fences and rooms. An entrance the drawing does not show can be a few metres off. Under Layers you can add walls, openings and dangerous places, share them as text, and list places without a known way. Only Customs was checked in detail. On the other five maps the ways were compared with the places in the game data, not walked in a raid; on Interchange some shops have no known entrance. On Reserve, Ground Zero and Streets most ways cross buildings without a floor plan, so they stay off. Labs, Labyrinth and Icebreaker have no drawing.
 - The price check cannot see whether an item was found in raid, so it only reminds you when that matters.
 - The game does not tell which extracts you have. Check them at the start of the raid and pick another way out in the plan if needed.
 - Pictures are matched to objectives by their captions. What does not fit one objective is shown for the whole task, and some tasks have no guide on the wiki.
@@ -87,7 +94,7 @@ Hold Alt and drag to move an overlay. Alt + right click on the map or minimap ma
 - Task data comes from tarkov.dev, so tasks added in the last few days can be missing. The app says when you have one.
 - Windows only.
 
-Progress is stored in `%APPDATA%\app.exfilscout.desktop\exfilscout.db`. Use **Save backup** in Settings to export a profile.
+Progress is stored in `%APPDATA%\app.exfilscout.desktop\exfilscout.db`. A copy is saved in the `backups` folder next to it every day you use the app, and the last seven are kept. If the file gets damaged, the newest good copy takes its place. **Load backup** in Settings also opens these copies, and **Save backup** exports a profile.
 
 ## Build
 

@@ -8,10 +8,10 @@ import { note } from "./report";
 import { inferred, statuses, type Docs, type Quests, type Status } from "./logic";
 
 export type Profile = { id: number; name: string; mode: Mode };
-export type Raid = { raid_id: string; location: string; online: boolean; at: string; ended_at: string | null; hidden: boolean };
+export type Raid = { raid_id: string; location: string; online: boolean; at: string; ended_at: string | null; hidden: boolean; /** Null when the log did not tell. */ scav: boolean | null };
 export type Folder = { path: string; exists: boolean } | null;
-type Now = { place: string | null; raid: string | null; started: string | null; position: Position | null; unplaced: boolean };
-export type Boot = { profiles: Profile[]; settings: Record<string, unknown>; logs: Folder; shots: Folder };
+type Now = { place: string | null; raid: string | null; started: string | null; scav: boolean | null; position: Position | null; unplaced: boolean };
+export type Boot = { profiles: Profile[]; settings: Record<string, unknown>; logs: Folder; shots: Folder; /** The folder with the daily copies. */ copies: string; /** What happened to the progress file, said once. */ notice: string | null };
 export type Position = Vec & { yaw: number };
 type Progress = { quests: Quests; docs: Docs; raids: Raid[] };
 
@@ -45,16 +45,24 @@ const useApp = () => {
       setProblem(String(e));
     }
   }, []);
-  const refresh = useCallback(async () => setBoot(await invoke<Boot>("bootstrap")), []);
+  const refresh = useCallback(async () => {
+    const b = await invoke<Boot>("bootstrap");
+    setBoot(b);
+    if (b.notice) setProblem(b.notice);
+  }, [setProblem]);
   useEffect(() => void guard(refresh()), [guard, refresh]);
 
   const profile = boot?.profiles.find((p) => p.id === boot.settings.profile) ?? boot?.profiles[0];
   const id = profile?.id;
   const mode = profile?.mode;
+  /** The language of the names from the game, and whether Windows can read it from the screen. */
+  const names = (boot?.settings.names as string | undefined) ?? "en";
+  const [readable, setReadable] = useState(true);
+  useEffect(() => { if (boot) void guard(invoke<boolean>("set_names", { lang: names })).then((ok) => setReadable(ok !== false)); }, [!boot, names, guard]);
   const current = useRef(id);
   current.current = id;
-  const played = useRef(mode);
-  played.current = mode;
+  const source = `${mode} ${names}`, played = useRef(source);
+  played.current = source;
 
   const reload = useCallback(async () => {
     if (id === undefined) return;
@@ -65,10 +73,10 @@ const useApp = () => {
 
   const loadData = useCallback(async (force = false) => {
     if (!mode) return;
-    const g = await loadGame(mode, force);
+    const g = await loadGame(mode, force, names);
     // A slow answer for the previous character must not replace the current one.
-    if (played.current === mode) setGame(g);
-  }, [mode]);
+    if (played.current === source) setGame(g);
+  }, [mode, names, source]);
   useEffect(() => {
     setGame(undefined);
     void guard(loadData());
@@ -111,7 +119,7 @@ const useApp = () => {
   const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
   const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
 
-  return { boot, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+  return { boot, names, readable, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, scav: now?.scav ?? undefined, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
 };
 
 const Ctx = createContext<ReturnType<typeof useApp> | null>(null);

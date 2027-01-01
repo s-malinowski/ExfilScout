@@ -8,8 +8,11 @@ export type Fix = { kind: "wall" | "way" | "danger"; floor: string | null; point
 /** Turns places in the game into cells of the picture and back. */
 export type Frame = { cell: number; w: number; h: number; into: (p: { x: number; z: number }) => { x: number; y: number }; out: (p: { x: number; y: number }) => { x: number; z: number } };
 
-/** Maps checked against real places. Others use the same kinds of shapes and can be switched on by hand, at your own risk. */
-export const ROUTED = new Set(["customs"]);
+/**
+ * Maps whose drawing agrees with the places the game uses. On Reserve, Ground Zero and Streets most ways lead
+ * through buildings the drawing has no floor plan for, so there they can only be switched on by hand.
+ */
+export const ROUTED = new Set(["customs", "factory", "interchange", "lighthouse", "shoreline", "woods"]);
 
 /** Cells of half a metre, larger on maps where that would be more than some two million of them. */
 export function frame(def: MapDef): Frame {
@@ -34,7 +37,7 @@ export const spotOf = (def: MapDef, f: Frame, p: Vec): Spot => {
 const paint = (names: string, color: string, stroke = false) => `${names.split(" ").map((n) => `.${n}, .${n} *`).join(",")}{fill:${stroke ? "none" : color}!important;stroke:${stroke ? color : "none"}!important}`;
 const STYLE = [
   `*{shape-rendering:crispEdges;filter:none!important;opacity:1!important;fill-opacity:1!important;stroke-dasharray:none!important}svg{fill:${PAINT.blocked}}`,
-  paint("land trees cement tarmac gravel wood floor", PAINT.free), paint("water", PAINT.water), paint("rock", PAINT.blocked), paint("building wall", PAINT.building),
+  paint("land trees cement tarmac gravel wood floor", PAINT.free), paint("water", PAINT.water), paint("rock", PAINT.blocked), paint("building wall structure", PAINT.building),
   paint("road_tarmac road_gravel", PAINT.free, true), ".road_small{stroke-width:5}.road_medium{stroke-width:8}.road_large{stroke-width:12}", paint("fence", PAINT.blocked, true), ".fence{stroke-width:1}",
   paint("floor", PAINT.free), paint("locked", PAINT.locked), paint("stairs", PAINT.stairs), ".danger,.powerline,.railroad,.map_border,.task{display:none!important}",
 ].join("");

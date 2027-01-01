@@ -27,7 +27,7 @@ export function Ways({ map, nav, draft, setDraft, setGaps }: { map: GameMap; nav
   return <>
     <h3>Ways on foot</h3>
     <label><input type="checkbox" checked={nav.on} onChange={(e) => save({ on: e.target.checked })} /> Go around walls</label>
-    {!nav.on && <p>Not checked on this map yet.</p>}
+    {!nav.on && <p>Not reliable on this map.</p>}
     {nav.on && (draft ? <>
       <p>{KINDS[draft.kind][1]} {draft.points.length} set.</p>
       <div className="field"><button className="main" disabled={!enough} onClick={() => (save({ fixes: [...nav.fixes, draft] }), setDraft())}>Save</button><button onClick={() => setDraft()}>Cancel</button></div>

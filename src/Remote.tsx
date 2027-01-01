@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState, type MouseEvent } from "react";
 import { bearing, distance, floorOf, mapFor, zoomFor } from "./geo";
 import { usePicture } from "./guides";
+import { useNow } from "./Hideout";
 import { goalOf, MapView, type Card, type Shown, type Snap } from "./MapView";
 import type { Stash, Tag } from "./stash";
 import { rub } from "./ui";
@@ -33,9 +34,15 @@ export function OverlayView({ kind }: { kind: "minimap" | "compass" | "item" | "
   if (kind === "stash") return <StashOverlay stash={snap.stash} />;
   return (
     <div onMouseDownCapture={drag} style={{ opacity: snap.overlay.opacity }}>
-      {kind === "minimap" ? <div className="overlay-box"><MapView snap={snap} follow onPin={(p, remove) => void emit("pin", { p, remove })} />{snap.guide && <GuideOverlay guide={snap.guide} />}</div> : kind === "item" ? <ItemOverlay card={snap.card} /> : <Compass snap={snap} />}
+      {kind === "minimap" ? <div className="overlay-box"><MapView snap={snap} follow onPin={(p, remove) => void emit("pin", { p, remove })} />{snap.ends && <Left ends={snap.ends} />}{snap.guide && <GuideOverlay guide={snap.guide} />}</div> : kind === "item" ? <ItemOverlay card={snap.card} /> : <Compass snap={snap} />}
     </div>
   );
+}
+
+/** Raid time left. A Scav joins later and the clock starts again for a player who rejoins, so it can only promise "at most". */
+function Left({ ends }: { ends: number }) {
+  const min = Math.ceil((ends - useNow()) / 60_000);
+  return min > 0 ? <output className={`left ${min <= 10 ? "low" : ""}`} title="At most this long. Shorter for a Scav, who joins later, and after you rejoin">≤ {min} min</output> : null;
 }
 
 /** What to do at the current goal and how it looks there, over the minimap until the key is pressed again. */
@@ -130,5 +137,5 @@ export function PhoneView() {
     const t = setInterval(read, 1000);
     return () => clearInterval(t);
   }, []);
-  return <div className="overlay-box">{lost && <p role="alert" className="alert">{lost}</p>}{snap ? <MapView snap={{ ...snap, zoom: 0 }} follow /> : !lost && <p className="empty">Waiting for the map…</p>}</div>;
+  return <div className="overlay-box">{lost && <p role="alert" className="alert">{lost}</p>}{snap ? <><MapView snap={{ ...snap, zoom: 0 }} follow />{snap.ends && <Left ends={snap.ends} />}</> : !lost && <p className="empty">Waiting for the map…</p>}</div>;
 }

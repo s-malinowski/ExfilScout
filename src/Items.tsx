@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Item } from "./data";
 import { advise } from "./advice";
-import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, damage, fleaPrice, has, needs, plain, trend, type Need } from "./logic";
+import { ammoOf, bartersWith, bestTrader, bleeding, bleeds, damage, fleaPrice, has, MONEY, needs, plain, trend, type Need } from "./logic";
 import { openUrl } from "./open";
 import { useStore } from "./state";
 import { Counter, Icon, rub, Tabs } from "./ui";
@@ -44,7 +44,6 @@ export const findItems = (items: Record<string, Item>, query: string, limit = 60
   return Object.values(items).filter((i) => has(i.name, q) || has(i.shortName, q)).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length).slice(0, limit);
 };
 
-const MONEY = ["RUB", "USD", "EUR"];
 
 export function Items() {
   const { game, status, docs, setCount } = useStore();
@@ -54,7 +53,7 @@ export function Items() {
   const [picked, setPicked] = useState<string>();
   const wanted = useMemo(() => {
     if (!game) return [];
-    const money = (n: Need) => Number(MONEY.includes(game.items[n.item[0]]?.shortName));
+    const money = (n: Need) => Number(!!game.items[n.item[0]]?.categories.includes(MONEY));
     const rows = needs(game, status, docs).filter((n) => (!source || n.source === source) && (!now || n.active));
     return [...Map.groupBy(rows, (n) => `${n.item.join()}|${n.fir}`).values()]
       .map((g) => ({ ...g[0], left: g.reduce((s, n) => s + n.left, 0), total: g.reduce((s, n) => s + n.total, 0), parts: g }))

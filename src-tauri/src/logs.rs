@@ -16,7 +16,8 @@ pub enum Event {
     Mode { mode: String },
     Profile { id: String },
     Scene { path: String },
-    RaidCreated { location: String, raid_id: String, online: bool },
+    /// `scav` is None when the log does not tell.
+    RaidCreated { location: String, raid_id: String, online: bool, scav: Option<bool> },
     RaidStarted,
     RaidCancelled,
     RaidOver,
@@ -37,6 +38,8 @@ pub struct Parser {
     at: String,
     awaiting_chat: bool,
     json: Option<String>,
+    /// The PMC chosen at login. The game logs it before every raid, in the same file.
+    pmc: Option<String>,
 }
 
 impl Parser {
@@ -55,7 +58,13 @@ impl Parser {
             self.json = None;
             self.at = at.to_string();
             self.awaiting_chat = message.contains("Got notification | ChatMessageReceived");
-            return message_event(message).map(|event| self.entry(event));
+            let mut event = message_event(message)?;
+            match &mut event {
+                Event::Profile { id } => self.pmc = Some(id.clone()),
+                Event::RaidCreated { scav, .. } => *scav = self.pmc.as_deref().and_then(|pmc| plays_scav(pmc, after(message, "Profileid: ", |c| c == ',')?)),
+                _ => {}
+            }
+            return Some(self.entry(event));
         }
         if self.awaiting_chat && self.json.is_none() && line.starts_with('{') {
             self.json = Some(String::new());
@@ -98,6 +107,16 @@ fn after<'a>(text: &'a str, key: &str, stop: impl Fn(char) -> bool) -> Option<&'
     (!value.is_empty()).then_some(value)
 }
 
+/// A Scav has the id right after the one of its PMC. Held for all 453 raids in the logs this was checked on.
+fn plays_scav(pmc: &str, raid: &str) -> Option<bool> {
+    let number = |id| u128::from_str_radix(id, 16).ok();
+    match number(raid)?.checked_sub(number(pmc)?)? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 fn message_event(m: &str) -> Option<Event> {
     if let Some(mode) = after(m, "Session mode: ", |c| c == '|' || c.is_whitespace()) {
         return Some(Event::Mode { mode: mode.to_ascii_lowercase() });
@@ -114,6 +133,7 @@ fn message_event(m: &str) -> Option<Event> {
             location: after(m, "Location: ", |c| c == ',')?.into(),
             raid_id: after(m, "shortId: ", |c| !c.is_ascii_alphanumeric()).unwrap_or("").into(),
             online: m.contains("RaidMode: Online"),
+            scav: None,
         });
     }
     if m.contains("application|GameStarted") {
@@ -153,12 +173,28 @@ mod tests {
         let whole = Parser::default().feed(LOG);
         assert_eq!(whole.len(), 4);
         assert_eq!(whole[0].event, Event::Mode { mode: "pve".into() });
-        assert_eq!(whole[2].event, Event::RaidCreated { location: "Woods".into(), raid_id: "AB12CD".into(), online: true });
+        assert_eq!(whole[2].event, Event::RaidCreated { location: "Woods".into(), raid_id: "AB12CD".into(), online: true, scav: None });
         assert_eq!(whole[3].at, "2026-12-30 18:30:00.000");
         assert_eq!(whole[3].event, Event::Quest { id: "657315ddab5a49b71f098853".into(), state: QuestState::Finished });
         let mut p = Parser::default();
         let split: Vec<_> = LOG.as_bytes().chunks(7).flat_map(|c| p.feed(std::str::from_utf8(c).unwrap())).collect();
         assert_eq!(split, whole);
+    }
+
+    #[test]
+    fn a_scav_has_the_id_after_its_pmc() {
+        let login = |id: &str| format!("2026-12-30 18:00:00.000|1.4|Info|application|SelectProfile ProfileId:{id} AccountId:42\n");
+        let raid = |id: &str| format!("2026-12-30 18:01:00.000|1.4|Debug|application|TRACE-NetworkGameCreate profileStatus: '{id}Status: Busy, RaidMode: Online, Location: Woods, shortId: AB12CD'\n");
+        let scav = |log: String| match Parser::default().feed(&log).pop().unwrap().event {
+            Event::RaidCreated { scav, .. } => scav,
+            e => panic!("{e:?}"),
+        };
+        let pmc = login("5f00000000000000000000ff");
+        assert_eq!(scav(pmc.clone() + &raid("Profileid: 5f00000000000000000000ff, ")), Some(false));
+        assert_eq!(scav(pmc.clone() + &raid("Profileid: 5f0000000000000000000100, ")), Some(true));
+        assert_eq!(scav(pmc.clone() + &raid("Profileid: 5f00000000000000000000fe, ")), None, "someone else");
+        assert_eq!(scav(pmc + &raid("")), None, "no id in the line");
+        assert_eq!(scav(raid("Profileid: 5f0000000000000000000100, ")), None, "no login before");
     }
 
     #[test]

@@ -3,7 +3,7 @@ export type Word = { t: string; x: number; y: number; w: number; h: number };
 type Named = { id: string; name: string; shortName: string; width: number; height: number; types: string[] };
 
 /** One spelling for characters the game's font makes look alike. Its zero is read as "Ø". */
-const plain = (s: string) => s.toLowerCase().replace(/×/g, "x").replace(/(?<![a-z])ezh/g, "gzh").replace(/[øo]/g, "0").replace(/[il|]/g, "1").replace(/[^a-z0-9]/g, "");
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/×/g, "x").replace(/ß/g, "ss").replace(/đ/g, "d").replace(/æ/g, "ae").replace(/œ/g, "oe").replace(/ı/g, "i").replace(/(?<![a-z])ezh/g, "gzh").replace(/[øo]/g, "0").replace(/[il|]/g, "1").replace(/[^a-z0-9]/g, "");
 const pairs = (s: string) => {
   const m = new Map<string, number>();
   for (let i = 0; i < s.length - 1; i++) m.set(s.slice(i, i + 2), (m.get(s.slice(i, i + 2)) ?? 0) + 1);

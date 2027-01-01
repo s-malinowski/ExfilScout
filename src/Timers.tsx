@@ -1,36 +1,23 @@
 import { useState } from "react";
-import { bestTrader, fleaPrice } from "./logic";
+import { bestTrader, coinTime, fleaPrice, steady, type Farm, type Timer, type Water } from "./logic";
 import { useStore } from "./state";
 import { rub, span } from "./ui";
-
-type Farm = { cards: number; since: number };
-type Water = { filter: number; since: number };
-export type Timer = { id: string; name: string; end: number };
-const byName = <T extends { normalizedName: string }>(all: Record<string, T>, name: string) => Object.values(all).find((x) => x.normalizedName === name);
-
-/** Seconds per coin. Every extra graphics card adds the same share of the first card's speed. */
-export const coinTime = (base: number, cards: number) => base / (1 + (cards - 1) * 0.041225);
 
 export function Stations({ now }: { now: number }) {
   const { game, docs, setDoc } = useStore();
   const [name, setName] = useState("Scav case");
   const [hours, setHours] = useState(3);
   if (!game) return null;
-  const items = Object.values(game.items) as ((typeof game.items)[string] & { normalizedName: string })[];
-  const find = (n: string) => items.find((i) => i.normalizedName === n);
-  const farm = byName(game.stations, "bitcoin-farm");
-  const water = byName(game.stations, "water-collector");
-  const coin = game.crafts.find((c) => c.station === farm?.id);
-  const can = game.crafts.find((c) => c.station === water?.id && c.requiredItems.some((r) => r.item === find("water-filter")?.id));
+  const { farm, water, coin, can, use } = steady(game);
   const f = { cards: 0, since: now, ...(docs.farm as Partial<Farm> | undefined) };
   const w = { filter: 100, since: now, ...(docs.water as Partial<Water> | undefined) };
   const timers = (docs.timers as Timer[] | undefined) ?? [];
+  const drop = (t: Timer) => setDoc("timers", timers.filter((x) => x.id !== t.id));
   const per = coin && f.cards ? coinTime(coin.duration, f.cards) : 0;
   const made = per ? Math.min(3, (now - f.since) / 1000 / per) : 0;
   const price = coin ? Math.max(bestTrader(game.items[coin.productItem.item])?.priceRUB ?? 0, 0) : 0;
   const daily = per ? (86400 / per) * price : 0;
-  const card = fleaPrice(find("graphics-card"));
-  const use = (can?.requiredItems[0].count ?? 0) * 100;
+  const card = fleaPrice(Object.values(game.items).find((i) => i.normalizedName === "graphics-card"));
   const filled = can ? Math.min(1, (now - w.since) / 1000 / can.duration, use ? w.filter / use : 1) : 0;
   return (
     <div className="tiles">
@@ -45,7 +32,7 @@ export function Stations({ now }: { now: number }) {
       </div>}
       <div className="tile"><small>Your timers</small><label>Name <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label><label>Hours <input type="number" min={0.1} max={200} step={0.1} value={hours} onChange={(e) => setHours(Number(e.target.value))} /></label>
         <button disabled={!name.trim() || !(hours > 0)} onClick={() => setDoc("timers", [...timers, { id: crypto.randomUUID(), name: name.trim(), end: Date.now() + hours * 3_600_000 }])}>Start timer</button></div>
-      {timers.map((t) => <div key={t.id} className={`tile ${now >= t.end ? "ready" : ""}`}><small>Timer</small><strong>{t.name}</strong><span>{now >= t.end ? "Done" : `${span((t.end - now) / 1000)} left`}</span><button onClick={() => setDoc("timers", timers.filter((x) => x.id !== t.id))}>Remove</button></div>)}
+      {timers.map((t) => <div key={t.id} className={`tile ${now >= t.end ? "ready" : ""}`}><small>Timer</small><strong>{t.name}</strong><span>{now >= t.end ? "Done" : `${span((t.end - now) / 1000)} left`}</span>{t.build && now >= t.end ? <button onClick={() => (setDoc("hideout", { ...docs.hideout, [t.build!.station]: Math.max(docs.hideout?.[t.build!.station] ?? 0, t.build!.level) }), drop(t))}>Built</button> : <button onClick={() => drop(t)}>Remove</button>}</div>)}
     </div>
   );
 }

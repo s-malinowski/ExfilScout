@@ -1,9 +1,10 @@
 //! Reads the item name under the cursor, using a small picture of the screen and the text
 //! recognition built into Windows. It never opens or touches the game process.
-use std::{sync::atomic::{AtomicBool, AtomicU64, Ordering}, time::Duration};
+use std::{sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Mutex}, time::Duration};
 use tauri::{AppHandle, Emitter};
 use windows::{
-    core::Result,
+    core::{Result, HSTRING},
+    Globalization::Language,
     Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
     Media::Ocr::{OcrEngine, OcrWord},
     Storage::Streams::DataWriter,
@@ -29,6 +30,8 @@ pub fn cell(height: i32) -> f32 {
 
 /// Also check without a key press, once the cursor rests on something in the game.
 pub static HOVER: AtomicBool = AtomicBool::new(false);
+/// The language of the item names, such as "de". Empty reads with the languages of Windows.
+static LANGUAGE: Mutex<String> = Mutex::new(String::new());
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, serde::Serialize)]
@@ -47,6 +50,18 @@ struct Word {
     y: f32,
     w: f32,
     h: f32,
+}
+
+/// Names are read best by an engine that knows their letters. False when Windows has none for `lang`.
+pub fn set_language(lang: &str) -> bool {
+    *LANGUAGE.lock().unwrap_or_else(|p| p.into_inner()) = lang.into();
+    Language::CreateLanguage(&HSTRING::from(lang)).and_then(|l| OcrEngine::IsLanguageSupported(&l)).unwrap_or(false)
+}
+
+fn engine() -> Result<OcrEngine> {
+    let lang = HSTRING::from(LANGUAGE.lock().unwrap_or_else(|p| p.into_inner()).as_str());
+    let own = if lang.is_empty() { None } else { Language::CreateLanguage(&lang).and_then(|l| OcrEngine::TryCreateFromLanguage(&l)).ok() };
+    own.map_or_else(OcrEngine::TryCreateFromUserProfileLanguages, Ok)
 }
 
 pub fn check(app: &AppHandle, hover: bool) {
@@ -374,7 +389,7 @@ fn recognise(pixels: &[u8], w: i32, h: i32) -> Result<Vec<Vec<Word>>> {
     let writer = DataWriter::new()?;
     writer.WriteBytes(pixels)?;
     let image = SoftwareBitmap::CreateCopyFromBuffer(&writer.DetachBuffer()?, BitmapPixelFormat::Bgra8, w, h)?;
-    let result = OcrEngine::TryCreateFromUserProfileLanguages()?.RecognizeAsync(&image)?.join()?;
+    let result = engine()?.RecognizeAsync(&image)?.join()?;
     let word = |w: OcrWord| w.BoundingRect().and_then(|b| Ok(Word { t: w.Text()?.to_string(), x: b.X, y: b.Y, w: b.Width, h: b.Height }));
     result.Lines()?.into_iter().map(|l| l.Words()?.into_iter().map(word).collect()).collect()
 }
@@ -405,9 +420,14 @@ mod tests {
             let size = pixels.len();
             pixels.copy_from_slice(std::slice::from_raw_parts(bits.cast::<u8>(), size));
         }
-        let lines = recognise(&pixels, w, h).unwrap();
-        let first: Vec<_> = lines[0].iter().map(|w| w.t.to_lowercase()).collect();
-        assert_eq!(first, ["graphics", "card"]);
+        // A language Windows cannot read falls back to the usual one.
+        for (lang, known) in [("", None), ("en", None), ("xx", Some(false))] {
+            let found = set_language(lang);
+            assert!(known.is_none_or(|k| k == found), "{lang}");
+            let lines = recognise(&pixels, w, h).unwrap();
+            let first: Vec<_> = lines[0].iter().map(|w| w.t.to_lowercase()).collect();
+            assert_eq!(first, ["graphics", "card"], "{lang}");
+        }
     }
 
     #[test]

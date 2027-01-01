@@ -33,11 +33,17 @@ fn folder(app: &AppHandle, key: &str) -> Option<PathBuf> {
     })
 }
 
+/// Where the daily copies are, and what to tell the player about the progress file.
+struct Copies {
+    dir: PathBuf,
+    notice: Mutex<Option<String>>,
+}
+
 #[tauri::command]
-fn bootstrap(app: AppHandle, db: Db) -> Res<Value> {
+fn bootstrap(app: AppHandle, db: Db, copies: State<Copies>) -> Res<Value> {
     let (profiles, settings) = with(&db, |s| Ok((s.profiles()?, s.settings()?)))?;
     let state = |key| folder(&app, key).map(|p| json!({ "path": p, "exists": p.is_dir() }));
-    Ok(json!({ "profiles": profiles, "settings": settings, "logs": state("logsPath"), "shots": state("shotsPath") }))
+    Ok(json!({ "profiles": profiles, "settings": settings, "logs": state("logsPath"), "shots": state("shotsPath"), "copies": copies.dir, "notice": copies.notice.lock().unwrap().take() }))
 }
 
 #[tauri::command]
@@ -96,11 +102,40 @@ fn export_profile(db: Db, id: i64, path: PathBuf) -> Res<()> {
 
 #[tauri::command]
 fn import_profile(db: Db, path: PathBuf) -> Res<i64> {
-    let e: Export = serde_json::from_slice(&std::fs::read(path).map_err(err)?).map_err(|e| format!("This is not an ExfilScout profile backup: {e}"))?;
-    if e.format != "exfilscout-1" || !MODES.contains(&e.mode.as_str()) {
+    let bytes = std::fs::read(&path).map_err(err)?;
+    let not_ours = |e: String| format!("This is not an ExfilScout profile backup: {e}");
+    // A daily copy holds every profile, a saved backup only one.
+    let all: Vec<Export> = if bytes.starts_with(b"SQLite format 3\0") { Store::read_copy(&path).map_err(|e| not_ours(err(e)))? } else { vec![serde_json::from_slice(&bytes).map_err(|e| not_ours(err(e)))?] };
+    if all.is_empty() || all.iter().any(|e| e.format != "exfilscout-1" || !MODES.contains(&e.mode.as_str())) {
         return Err("Unsupported backup format".into());
     }
-    with(&db, |s| s.import(&e))
+    with(&db, |s| all.iter().map(|e| s.import(e)).collect::<rusqlite::Result<Vec<_>>>()).map(|ids| ids[0])
+}
+
+/// Moves files to the Recycle Bin. Windows asks first if they would be deleted for good instead.
+fn recycle(files: &[PathBuf]) -> Res<()> {
+    use ::windows::{core::PCWSTR, Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW}};
+    use std::os::windows::ffi::OsStrExt;
+    if files.is_empty() {
+        return Ok(());
+    }
+    // Every path ends with a zero, and the list with one more.
+    let list: Vec<u16> = files.iter().flat_map(|f| f.as_os_str().encode_wide().chain([0])).chain([0]).collect();
+    let flags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING).0 as u16;
+    let mut job = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(list.as_ptr()), fFlags: flags, ..Default::default() };
+    match unsafe { SHFileOperationW(&mut job) } {
+        0 if !job.fAnyOperationsAborted.as_bool() => Ok(()),
+        code => Err(format!("The screenshots could not be moved to the Recycle Bin ({code})")),
+    }
+}
+
+/// Clears away the position screenshots of every raid but the running one. Returns how many.
+#[tauri::command(async)]
+fn clean_shots(app: AppHandle) -> Res<usize> {
+    let dir = folder(&app, "shotsPath").ok_or("Screenshot folder not found")?;
+    let raid = app.state::<Mutex<watch::Now>>().lock().unwrap().raid.clone();
+    let files = watch::placed_shots(&dir, None, raid.as_deref());
+    recycle(&files).map(|_| files.len())
 }
 
 #[tauri::command(async)]
@@ -164,6 +199,12 @@ fn now(state: tauri::State<Mutex<watch::Now>>) -> watch::Now {
 #[tauri::command]
 fn set_hover(on: bool) {
     scan::HOVER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The language item names are read in. False when Windows cannot read it and the usual one is used instead.
+#[tauri::command]
+fn set_names(lang: String) -> bool {
+    scan::set_language(&lang)
 }
 
 /// Saves the progress picture where the user chose. Only PNG data is accepted.
@@ -256,6 +297,18 @@ async fn install_update(app: AppHandle) -> Res<()> {
     update.install(bytes).map_err(err)
 }
 
+/// Clears away the position screenshots of the raid that just ended, if the player asked for it in Settings.
+fn tidy(app: &AppHandle, from: Option<String>, to: Option<String>) {
+    let wanted = with(&app.state::<Mutex<Store>>(), |s| s.settings()).is_ok_and(|s| s.get("cleanShots") == Some(&Value::Bool(true)));
+    let Some(dir) = folder(app, "shotsPath").filter(|_| wanted) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = recycle(&watch::placed_shots(&dir, from.as_deref(), to.as_deref())) {
+            let _ = app.emit("problem", e);
+        }
+    });
+}
+
 fn follow(app: AppHandle) {
     let mut w = watch::Watcher::default();
     let mut played = None;
@@ -265,7 +318,11 @@ fn follow(app: AppHandle) {
         if tick % 4 == 0 {
             if let Some(dir) = folder(&app, "logsPath") {
                 let (entries, context) = w.poll_logs(&dir);
+                let before = now.raid.clone();
                 now.apply(&entries);
+                if before.is_some() && before != now.raid {
+                    tidy(&app, before, now.raid.clone());
+                }
                 if !entries.is_empty() {
                     let done = with(&app.state::<Mutex<Store>>(), |s| {
                         s.apply(context, &entries)?;
@@ -326,7 +383,12 @@ pub fn run() {
             #[cfg(debug_assertions)]
             let dir = std::env::var_os("EXFILSCOUT_TEST_DIR").map(PathBuf::from).unwrap_or(dir);
             std::fs::create_dir_all(&dir)?;
-            app.manage(Mutex::new(Store::open(&dir.join("exfilscout.db"))?));
+            let copies = dir.join("backups");
+            let (store, notice) = Store::open(&dir.join("exfilscout.db"), &copies)?;
+            // ponytail: once per start is enough, as hardly anyone leaves the app open for days
+            let notice = notice.or(store.save_copy(&copies).err().map(|e| format!("Today's copy of your progress could not be saved: {e}")));
+            app.manage(Copies { dir: copies, notice: Mutex::new(notice) });
+            app.manage(Mutex::new(store));
             app.manage(Arc::new(net::Live::default()));
             app.manage(Mutex::new(watch::Now::default()));
             app.manage(Ready::default());
@@ -346,9 +408,23 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
-            export_profile, import_profile, import_logs, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, save_png, notify, check_update, prepare_update, install_update,
+            export_profile, import_profile, import_logs, clean_shots, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, set_names, save_png, notify, check_update, prepare_update, install_update,
             windows::toggle_window, windows::show_item, windows::show_marks, windows::marks_state, windows::lock_windows, windows::set_hotkeys
         ])
         .run(context)
         .expect("ExfilScout could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    /// Leaves one tiny file in the Recycle Bin, so it only runs when asked for: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn recycles_files() {
+        let file = std::env::temp_dir().join("exfilscout recycle test ż.png");
+        std::fs::write(&file, "x").unwrap();
+        super::recycle(&[file.clone()]).unwrap();
+        assert!(!file.exists());
+        super::recycle(&[]).unwrap();
+    }
 }

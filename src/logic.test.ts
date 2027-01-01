@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
 import { addSeason, SEASON, seasonFlea } from "./season.ts";
-import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, needs, packing, profits, statuses, SWITCHED, toll, trips, ways } from "./logic.ts";
+import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, restocks, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -158,4 +158,38 @@ test("maps are ranked by what can be done there in one raid", () => {
   ].map((x) => [x.id, x]));
   const got = trips(list, { one: "active", two: "active", done: "active", any: "active", kills: "active", later: "locked" }, { counts: { 5: 1 } }, (m) => (m === "night" ? "day" : m));
   assert.deepEqual(got.map((x) => [x.maps, x.tasks.map((y) => y.id), x.whole.map((y) => y.id)]), [[["day", "night"], ["one", "two", "done"], ["one", "done"]], [["woods"], ["two", "kills"], ["kills"]]]);
+});
+
+test("the farm, the collector and starred traders say when they are ready", () => {
+  const game = {
+    stations: { f: { id: "f", normalizedName: "bitcoin-farm" }, w: { id: "w", normalizedName: "water-collector" } }, items: { x: { id: "x", normalizedName: "water-filter" } },
+    crafts: [{ id: "c", station: "f", duration: 100, requiredItems: [] }, { id: "d", station: "w", duration: 100, requiredItems: [{ item: "x", count: 0.5 }] }],
+    traders: { p: { id: "p", name: "Prapor", resetTime: new Date(9e6).toISOString() }, t: { id: "t", name: "Therapist", resetTime: new Date(9e6).toISOString() } },
+  } as any, on = (docs: any) => stops(steady(game), docs).map((s) => [s.id, s.name, s.end]);
+  assert.deepEqual(on({}), []);
+  assert.deepEqual(on({ farm: { cards: 0, since: 5 } }), [], "no cards, no coins");
+  assert.deepEqual(on({ farm: { cards: 1, since: 5 }, water: { filter: 100, since: 7 } }), [["farm:5", "Bitcoin farm is full", 300_005], ["water:7", "Water canister", 100_007]]);
+  assert.deepEqual(on({ water: { filter: 25, since: 0 } }), [["water:0", "Water filter is used up", 50_000]]);
+  assert.deepEqual(on({ water: { filter: 0, since: 0 } }), []);
+  const shops = (now: number) => restocks(game, { offers: ["p:a", "p:b"] }, now).map((r) => r.name);
+  assert.deepEqual([shops(8e6), shops(9e6), shops(9e6 + 3_600_000)], [["Prapor"], ["Prapor"], []]);
+});
+
+test("a key lists its doors once per map and only tasks still to do", () => {
+  const key = (id: string, price: number) => ({ id, name: id, types: ["keys"], lastLowPrice: price, avg24hPrice: price });
+  const lock = (k: string, x: number) => ({ id: `${k}${x}`, key: k, needsPower: false, position: { x, y: 0, z: 0 } });
+  const game = {
+    items: { k1: key("k1", 10), k2: key("k2", 90), k3: key("k3", 5), gun: { id: "gun", types: ["gun"] } },
+    maps: { day: { normalizedName: "factory", locks: [lock("k1", 1), lock("k1", 50)] }, night: { normalizedName: "night-factory", locks: [lock("k1", 1)] } },
+    tasks: { now: task("now", [], { neededKeys: [{ keys: ["k3"] }] }), done: task("done", [], { neededKeys: [{ keys: ["k2"] }] }), soon: task("soon", [], { neededKeys: [], objectives: [{ requiredKeys: [["k1", "k3"]] }] }) },
+  } as any;
+  const rings = keyring(game, { now: "active", done: "complete", soon: "locked" }, () => "factory");
+  assert.deepEqual(rings.map((r) => [r.item.id, r.tasks.map((t) => t.id)]), [["k3", ["now", "soon"]], ["k1", ["soon"]], ["k2", []]]);
+  assert.deepEqual(rings[1].places.map((p) => [p.map, p.at.length]), [["factory", 2]]);
+});
+
+test("survival counts only the raids that were marked", () => {
+  const raids = ["a", "b", "c", "d"].map((raid_id) => ({ raid_id }));
+  assert.deepEqual(survival(raids, { a: "survived", b: "survived", c: "died", gone: "died" }), { marked: 3, share: 2 / 3 });
+  assert.deepEqual(survival(raids, {}), { marked: 0, share: 0 });
 });

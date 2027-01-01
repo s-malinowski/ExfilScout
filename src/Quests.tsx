@@ -2,7 +2,7 @@ import { openUrl } from "./open";
 import { useEffect, useMemo, useState } from "react";
 import type { Objective, Task } from "./data";
 import { GuideView } from "./Guide";
-import { chain, has, spots, taskMaps, type Status } from "./logic";
+import { chain, has, ROUBLES, spots, taskMaps, type Status } from "./logic";
 import { useStore } from "./state";
 import { Badge, Bar, Counter, Face, rub, STATUS, Tabs } from "./ui";
 
@@ -106,7 +106,7 @@ export function Quests({ onMap, onBuild }: { onMap: () => void; onBuild: (o: Obj
             {reading === task.id && <><h4>Guide</h4><GuideView key={task.id} task={task} /></>}
             {task.neededKeys.length > 0 && <><h4>Keys</h4><ul>{[...new Set(task.neededKeys.flatMap((k) => k.keys ?? []))].map((k) => <li key={k}>{game.items[k]?.name}{docs.owned?.[k] ? <em> owned</em> : ""}</li>)}</ul></>}
             <h4>Rewards</h4>
-            <ul><li>{task.experience.toLocaleString("en-GB")} XP</li>{task.finishRewards.traderStanding.map((r) => <li key={r.trader}>{game.traders[r.trader]?.name} {r.standing > 0 ? "+" : ""}{r.standing}</li>)}{task.finishRewards.items.map((r, i) => <li key={i}>{game.items[r.item]?.shortName === "RUB" ? rub(r.count) : `${game.items[r.item]?.name} × ${r.count}`}</li>)}</ul>
+            <ul><li>{task.experience.toLocaleString("en-GB")} XP</li>{task.finishRewards.traderStanding.map((r) => <li key={r.trader}>{game.traders[r.trader]?.name} {r.standing > 0 ? "+" : ""}{r.standing}</li>)}{task.finishRewards.items.map((r, i) => <li key={i}>{r.item === ROUBLES ? rub(r.count) : `${game.items[r.item]?.name} × ${r.count}`}</li>)}</ul>
             {before.length > 0 && <><h4>Comes after</h4><ul className="links">{before.map(link)}</ul></>}
             {after.length > 0 && <><h4>Unlocks</h4><ul className="links">{after.map((t) => link(t.id))}</ul></>}
             <h4>Wrong state?</h4><StateSelect task={task} />

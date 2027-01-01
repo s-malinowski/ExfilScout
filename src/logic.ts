@@ -1,4 +1,4 @@
-import type { Barter, Craft, Extract, Flea, Game, Item, Objective, Offer, Stack, Task } from "./data";
+import type { Barter, Craft, Extract, Flea, Game, GameMap, Item, Objective, Offer, Stack, Task } from "./data";
 import type { Vec } from "./geo";
 
 export type Stored = "active" | "failed" | "complete" | "locked";
@@ -78,6 +78,8 @@ export function toll(e: Extract, items: Record<string, Item>): { full: string; s
   return t.count > 1 ? { full: `needs ${t.count} × ${item.name}`, short: `${t.count} ${item.shortName}` } : { full: `needs ${item.name}`, short: "needs an item" };
 }
 
+/** Every kind of money, and the one most prices are in. */
+export const MONEY = "543be5dd4bdc2deb348b4569", ROUBLES = "5449016a4bdc2d6f028b456f";
 /**
  * Extracts that stay shut until someone turns a switch on. The data cannot tell: it lists every
  * linked switch of a map under all of its extracts, so all 29 on Customs seemed to need one.
@@ -85,7 +87,7 @@ export function toll(e: Extract, items: Record<string, Item>): { full: string; s
 export const SWITCHED = new Set(["ZB-1013", "Bunker Hermetic Door", "D-2", "Saferoom Exfil", "Hangar Gate", "Parking Gate", "Medical Block Elevator", "Cargo Elevator", "Main Elevator", "Sewage Conduit"]);
 
 /** Extracts that open only for a PMC and a Scav together. The data tells it by the name alone. */
-export const coop = (e: Extract) => /co-?op/i.test(e.name);
+export const coop = (e: Extract) => /co-?op/i.test(e.en ?? e.name);
 
 /** Barters that take an item, the ones this profile can make first. */
 export function bartersWith(a: Access, id: string): { barter: Barter; count: number; open: boolean }[] {
@@ -153,6 +155,36 @@ export function packing(tasks: Record<string, Task>, status: Record<string, Stat
   return out;
 }
 
+/** `places`: the locks of a key by map; `tasks`: unfinished ones that ask for it, accepted ones first. */
+export type Ring = { item: Item; places: { map: string; at: Vec[]; power: boolean }[]; tasks: Task[] };
+/** Every key with what it is good for. `home`: one name for a map and its night or high level version, so their locks count once. */
+export function keyring(game: Game, status: Record<string, Status>, home: (m: GameMap) => string): Ring[] {
+  const places = new Map<string, Ring["places"]>(), tasks = new Map<string, Set<Task>>();
+  for (const m of Object.values(game.maps)) for (const l of m.locks) {
+    const map = home(m), all = places.get(l.key) ?? [], had = all.find((p) => p.map === map);
+    places.set(l.key, all);
+    if (!had) all.push({ map, at: [l.position], power: l.needsPower });
+    else if (!had.at.some((p) => Math.hypot(p.x - l.position.x, p.y - l.position.y, p.z - l.position.z) < 1)) had.at.push(l.position);
+  }
+  for (const t of Object.values(game.tasks)) {
+    if (["complete", "failed"].includes(status[t.id])) continue;
+    for (const k of [...t.neededKeys.flatMap((n) => n.keys ?? []), ...t.objectives.flatMap((o) => o.requiredKeys?.flat() ?? [])]) tasks.set(k, (tasks.get(k) ?? new Set()).add(t));
+  }
+  const now = (r: Ring) => Number(r.tasks.some((t) => status[t.id] === "active"));
+  return Object.values(game.items).filter((i) => i.types.includes("keys"))
+    .map((item): Ring => ({ item, places: places.get(item.id) ?? [], tasks: [...(tasks.get(item.id) ?? [])].sort((a, b) => Number(status[b.id] === "active") - Number(status[a.id] === "active")) }))
+    .sort((a, b) => now(b) - now(a) || b.tasks.length - a.tasks.length || fleaPrice(b.item) - fleaPrice(a.item));
+}
+
+/** What became of a raid. The game does not log it, so the player says it. */
+export type Result = "survived" | "died";
+export const resultsOf = (docs: Docs) => (docs.results as Record<string, Result> | undefined) ?? {};
+/** Share of raids survived, among those the player marked. */
+export function survival(raids: { raid_id: string }[], results: Record<string, Result>): { marked: number; share: number } {
+  const marked = raids.filter((r) => results[r.raid_id]);
+  return { marked: marked.length, share: marked.filter((r) => results[r.raid_id] === "survived").length / (marked.length || 1) };
+}
+
 /** The round itself, or the one inside an ammo pack. */
 export function ammoOf(items: Record<string, Item>, i: Item): Item | undefined {
   const round = i.types.includes("ammoBox") ? items[i.containsItems?.[0]?.item ?? ""] : i;
@@ -174,7 +206,7 @@ export const bleeding = (i: Item) => (i.properties?.lightBleedModifier ?? 0) > 0
 export function calibers(items: Record<string, Item>): { name: string; rounds: Item[] }[] {
   const rounds = Object.values(items).filter((i) => !i.types.includes("ammoBox") && ammoOf(items, i));
   return [...Map.groupBy(rounds, (i) => i.properties!.caliber!).values()].map((g) => {
-    const words = g.map((i) => i.name.split(" "));
+    const words = g.map((i) => (i.en ?? i.name).split(" "));
     const n = g.length === 1 ? 1 : words[0].findIndex((w, k) => k === words[0].length - 1 || words.some((x) => x[k] !== w));
     return { name: words[0].slice(0, Math.max(1, n)).join(" "), rounds: g.sort((a, b) => b.properties!.penetrationPower! - a.properties!.penetrationPower!) };
   }).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
@@ -200,6 +232,39 @@ export const roundNamed = (i: Item, caliber: string, query: string) => query.spl
 export function finished<T extends { id: string; end: number }>(all: T[], told: string[], now: number): { fresh: T[]; done: string[] } {
   const over = all.filter((x) => x.end <= now);
   return { fresh: over.filter((x) => !told.includes(x.id)), done: over.map((x) => x.id) };
+}
+
+/** Seconds per coin. Every extra graphics card adds the same share of the first card's speed. */
+export const coinTime = (base: number, cards: number) => base / (1 + (cards - 1) * 0.041225);
+
+/** A timer of the player's own. `build`: the hideout level that is ready when it ends. */
+export type Timer = { id: string; name: string; end: number; build?: { station: string; level: number } };
+export type Farm = { cards: number; since: number };
+export type Water = { filter: number; since: number };
+
+/** The recipes behind the bitcoin farm and the water collector. */
+export function steady(game: Game) {
+  const at = (name: string) => Object.values(game.stations).find((s) => s.normalizedName === name);
+  const filter = Object.values(game.items).find((i) => i.normalizedName === "water-filter")?.id;
+  const farm = at("bitcoin-farm"), water = at("water-collector");
+  const coin = game.crafts.find((c) => c.station === farm?.id), can = game.crafts.find((c) => c.station === water?.id && c.requiredItems.some((r) => r.item === filter));
+  /** Share of a filter that one canister takes, in percent. */
+  return { farm, water, coin, can, use: (can?.requiredItems[0].count ?? 0) * 100 };
+}
+
+/** When the bitcoin farm is full and the water collector stops. Emptying one starts it again under a new id. */
+export function stops({ coin, can, use }: ReturnType<typeof steady>, docs: Docs): Timer[] {
+  const f = docs.farm as Farm | undefined, w = docs.water as Water | undefined, out: Timer[] = [];
+  if (coin && f?.cards) out.push({ id: `farm:${f.since}`, name: "Bitcoin farm is full", end: f.since + 3000 * coinTime(coin.duration, f.cards) });
+  const share = w && use ? Math.min(1, w.filter / use) : 1;
+  if (can && w && share > 0) out.push({ id: `water:${w.since}`, name: share < 1 ? "Water filter is used up" : "Water canister", end: w.since + can.duration * 1000 * share });
+  return out;
+}
+
+/** Restocks of traders with a starred offer. One that is over an hour old is no news any more. */
+export function restocks(game: Game, docs: Docs, now: number): Timer[] {
+  const starred = new Set(((docs.offers as string[] | undefined) ?? []).map((k) => k.split(":")[0]));
+  return Object.values(game.traders).filter((t) => starred.has(t.id)).map((t) => ({ id: `restock:${t.id}:${t.resetTime}`, name: t.name, end: Date.parse(t.resetTime) })).filter((t) => t.end > now - 3_600_000);
 }
 
 export const trend = (i: Item) => (i.changeLast48hPercent ? `${i.changeLast48hPercent > 0 ? "+" : ""}${Math.round(i.changeLast48hPercent)}% in 48 h` : "");

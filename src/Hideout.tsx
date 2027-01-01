@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { has, profits } from "./logic";
+import { has, profits, type Timer } from "./logic";
 import { useStore } from "./state";
 import { Stations } from "./Timers";
 import { Icon, rub, span, Counter, Tabs } from "./ui";
@@ -37,6 +37,7 @@ export function Hideout() {
   const level = (id: string) => docs.hideout?.[id] ?? 0;
   const picked = station ? game.stations[station] : undefined;
   const next = picked?.levels.find((l) => l.level === level(picked.id) + 1);
+  const timers = (docs.timers as Timer[] | undefined) ?? [], building = timers.find((t) => t.build?.station === picked?.id && t.build?.level === next?.level);
   return (
     <section className="page">
       <header className="tools">
@@ -74,7 +75,8 @@ export function Hideout() {
             {!picked ? <p className="empty">Pick a station.</p> : <>
               <h2>{picked.name}</h2>
               <label>Built level <select value={level(picked.id)} onChange={(e) => setDoc("hideout", { ...docs.hideout, [picked.id]: Number(e.target.value) })}>{[0, ...picked.levels.map((l) => l.level)].map((l) => <option key={l}>{l}</option>)}</select></label>
-              {next ? <><h4>Level {next.level}, {span(next.constructionTime)}</h4><ul>
+              {next ? <><h4>Level {next.level}, {span(next.constructionTime)}</h4>
+                {building ? now >= building.end ? <button onClick={() => (setDoc("hideout", { ...docs.hideout, [picked.id]: next.level }), setDoc("timers", timers.filter((t) => t !== building)))}>Built</button> : <p>Ready in {span((building.end - now) / 1000)}</p> : next.constructionTime > 0 && <button title="Start this when you start building in the game" onClick={() => setDoc("timers", [...timers, { id: crypto.randomUUID(), name: `${picked.name}, level ${next.level}`, end: Date.now() + next.constructionTime * 1000, build: { station: picked.id, level: next.level } }])}>Start timer</button>}<ul>
                 {next.itemRequirements.map((r, i) => <li key={i}>{game.items[r.item]?.name} × {r.count.toLocaleString("en-GB")}{!!r.attributes?.foundInRaid && <em> found in raid</em>}</li>)}
                 {next.stationLevelRequirements.map((r) => <li key={r.station} className={level(r.station) >= r.level ? "done" : ""}>{game.stations[r.station]?.name} {r.level}</li>)}
                 {next.traderRequirements.map((r, i) => <li key={i}>{game.traders[r.trader]?.name}, level {r.value ?? r.level}</li>)}
