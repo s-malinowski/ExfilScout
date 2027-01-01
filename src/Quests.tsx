@@ -38,8 +38,11 @@ export function StateSelect({ task }: { task: Task }) {
 export function Quests({ onMap, onBuild }: { onMap: () => void; onBuild: (o: Objective) => void }) {
   const { game, status, docs, setDoc, setQuest, setMap, setTarget, wanted, openTask } = useStore();
   const [trader, setTrader] = useState("");
-  const [show, setShow] = useState<"" | Status>(wanted ? (status[wanted] ?? "") : "active");
+  const [tab, setTab] = useState<"" | Status>(wanted ? (status[wanted] ?? "") : "active");
   const [query, setQuery] = useState("");
+  // A search starts in every state, and the open tab comes back after it.
+  const [within, setWithin] = useState<"" | Status>("");
+  const searching = !!query.trim(), show = searching ? within : tab;
   const [only, setOnly] = useState<"" | "kappaRequired" | "lightkeeperRequired">("");
   const [picked, setPicked] = useState(wanted);
   const [reading, setReading] = useState<string>();
@@ -73,8 +76,8 @@ export function Quests({ onMap, onBuild }: { onMap: () => void; onBuild: (o: Obj
           })}
         </div>
         <header className="tools">
-          <Tabs label="State" value={show} onChange={(v) => (setShow(v), setPicked(undefined))} options={[["active", "Active", count("active")], ["available", "Available", count("available")], ["unsure", "Unconfirmed", count("unsure")], ["locked", "Locked", count("locked")], ["complete", "Completed", count("complete")], ...(count("failed") ? [["failed", "Failed", count("failed")] as [Status, string, number]] : []), ["", "All"]]} />
-          <input type="search" placeholder="Task or item" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Tabs label="State" value={show} onChange={(v) => ((searching ? setWithin : setTab)(v), setPicked(undefined))} options={[["active", "Active", count("active")], ["available", "Available", count("available")], ["unsure", "Unconfirmed", count("unsure")], ["locked", "Locked", count("locked")], ["complete", "Completed", count("complete")], ...(count("failed") ? [["failed", "Failed", count("failed")] as [Status, string, number]] : []), ["", "All"]]} />
+          <input type="search" placeholder="Task or item" value={query} onChange={(e) => (setQuery(e.target.value), e.target.value.trim() || setWithin(""))} />
           <select aria-label="Goal" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="">Any goal</option><option value="kappaRequired">Kappa</option><option value="lightkeeperRequired">Lightkeeper</option></select>
         </header>
         {show === "unsure" && <p className="note">The game may not offer these yet.</p>}

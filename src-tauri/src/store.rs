@@ -53,6 +53,8 @@ pub struct Export {
 pub struct Context {
     pub mode: Option<String>,
     pub eft_id: Option<String>,
+    /// Leave out characters without a profile instead of making one, so a deleted profile stays deleted.
+    pub known_only: bool,
     raid: Option<String>,
 }
 
@@ -255,6 +257,9 @@ impl Store {
         if let Some(id) = find("SELECT id FROM profile WHERE eft_id=?", eft)? {
             return Ok(Some(id));
         }
+        if c.known_only {
+            return Ok(None);
+        }
         let id = match find("SELECT id FROM profile WHERE eft_id IS NULL AND mode=? ORDER BY id LIMIT 1", mode)? {
             Some(id) => id,
             None => {
@@ -293,7 +298,7 @@ impl Store {
                 Event::Mode { mode } => {
                     let mode = known_mode(mode);
                     if c.mode.as_deref() != mode {
-                        *c = Context { mode: mode.map(Into::into), ..Default::default() };
+                        *c = Context { mode: mode.map(Into::into), known_only: c.known_only, ..Default::default() };
                     }
                 }
                 Event::Profile { id } => {
@@ -427,6 +432,25 @@ mod tests {
         let pve = s.progress(p[1].id).unwrap();
         assert_eq!(pve.quests["q"].state, "complete");
         assert_eq!(pve.raids[0].ended_at.as_deref(), Some("2026-12-30 11:30:00.000"));
+    }
+
+    #[test]
+    fn catching_up_makes_no_profiles() {
+        let s = Store::init(Connection::open_in_memory().unwrap()).unwrap();
+        let mut live = Context::default();
+        s.apply(&mut live, &login("09:00:00", "regular", "a")).unwrap();
+        s.select_played(&live, &mut None).unwrap();
+        let mut log = vec![];
+        for (mode, id) in [("regular", "a"), ("pve", "deleted")] {
+            log.extend(login("10:00:00", mode, id));
+            log.push(at("10:05:00", Event::Quest { id: "q".into(), state: QuestState::Started }));
+        }
+        assert_eq!(s.apply(&mut Context { known_only: true, ..Default::default() }, &log).unwrap(), (1, 1));
+        assert_eq!(s.profiles().unwrap().len(), 1);
+        // A state set by hand is newer than the log, so it stays.
+        s.set_quest(1, "q", Some("complete")).unwrap();
+        s.apply(&mut Context { known_only: true, ..Default::default() }, &log).unwrap();
+        assert_eq!(s.progress(1).unwrap().quests["q"].state, "complete");
     }
 
     #[test]

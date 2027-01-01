@@ -31,7 +31,8 @@ import { Ways } from "./Ways";
 const PAGES = { map: "Map", raids: "Raids", quests: "Tasks", items: "Items", keys: "Keys", ammo: "Ammo", guns: "Guns", gear: "Gear", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
 type Page = keyof typeof PAGES;
 
-function TaskCard({ task, map, onBuild }: { task: Task; map?: string; onBuild: (o: Objective) => void }) {
+/** `local`: the task is tied to the open map, so it can be guided to and hidden. */
+function TaskCard({ task, map, local, onBuild }: { task: Task; map?: string; local: boolean; onBuild: (o: Objective) => void }) {
   const { game, docs, setDoc, setTarget, target } = useStore();
   const hidden = docs.hiddenTasks ?? [];
   const off = hidden.includes(task.id);
@@ -39,10 +40,11 @@ function TaskCard({ task, map, onBuild }: { task: Task; map?: string; onBuild: (
   const guiding = target[0]?.label === task.name;
   const left = task.objectives.filter((o) => (docs.counts?.[o.id] ?? 0) < (o.count ?? 1)).length;
   return (
-    <details className={`quest ${off ? "muted" : ""}`}>
+    <details className={`quest ${off ? "muted" : ""} ${guiding ? "guiding" : ""}`}>
       <summary><Face trader={game?.traders[task.trader]} size={30} /><span>{task.name}<small>{left} left</small></span>
-        {here.length > 0 && <input className="see" type="checkbox" checked={!off} title="Show on the map" aria-label={`Show ${task.name} on the map`} onChange={() => setDoc("hiddenTasks", off ? hidden.filter((t) => t !== task.id) : [...hidden, task.id])} />}
-        {here.length > 0 && <button aria-pressed={guiding} title="Ring these spots on the map and point the compass at them" onClick={(e) => (e.preventDefault(), setTarget(guiding ? [] : here))}>{guiding ? "Stop" : "Guide me"}</button>}</summary>
+        {local && <button className="tool" aria-pressed={guiding} aria-disabled={!here.length} aria-label={`Guide me to ${task.name}`} title={guiding ? "Stop guiding" : here.length ? "Guide me: ring the spots and point the compass at them" : "No known spot on this map"} onClick={(e) => (e.preventDefault(), here.length && setTarget(guiding ? [] : here))}><Glyph n="aim" /></button>}
+        {/* A hidden task always has a way back, also once it has no spot left. */}
+        {(local || off) && <button className="tool" aria-label={`${off ? "Show" : "Hide"} ${task.name}`} title={off ? "Show" : "Hide on the map, in Bring and in the raid plan"} onClick={(e) => (e.preventDefault(), setDoc("hiddenTasks", off ? hidden.filter((t) => t !== task.id) : [...hidden, task.id]))}><Glyph n={off ? "hidden" : "eye"} /></button>}</summary>
       <Objectives task={task} onBuild={onBuild} /><StateSelect task={task} />
     </details>
   );
@@ -115,17 +117,19 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
       <MapView snap={shown} follow={follow} onTarget={setTarget} onPin={pin} onProblem={setProblem} padded right={task && reading ? 280 : 0} fixes={fixes} onDraw={draft && ((p, floor) => setDraft({ ...draft, floor: draft.points.length ? draft.floor : floor, points: [...draft.points, p] }))} />
       <aside className="side tasks">
         <select className="pick-map" aria-label="Map" value={name} onChange={(e) => (setTarget([]), setDraft(undefined), setGaps([]), setMap(e.target.value))}>{maps.flatMap((m) => [m.key, ...(m.altMaps ?? [])]).map((k) => [k, game && Object.values(game.maps).find((m) => m.normalizedName === k)?.name] as const).filter(([, n]) => n).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-        {map && <small>{map.raidDuration} min raid, {map.players} players</small>}
+        {map && <small>{map.raidDuration} min · {map.players} players</small>}
         {!inRaid && <LastRaid />}
         {!inRaid && <Trips map={map?.id} />}
         {map && <Bring map={map.id} />}
         {["On this map", "Any map", "Other maps"].map((g) => {
-          const list = groups.get(g) ?? [];
+          const local = g === "On this map", marked = new Set(local ? groups.get(g)?.filter((t) => spots(t, map?.id, docs).length) : []);
+          const list = (groups.get(g) ?? []).sort((a, b) => Number(marked.has(b)) - Number(marked.has(a)));
           const hidden = docs.hiddenTasks ?? [];
-          const none = list.every((t) => hidden.includes(t.id));
-          return list.length > 0 && <details key={g} className="group" open={g === "On this map"}><summary><h3>{g}</h3><small>{list.length}</small>{g === "On this map" && <button className="link" onClick={(e) => (e.preventDefault(), setDoc("hiddenTasks", none ? hidden.filter((h) => !list.some((t) => t.id === h)) : [...new Set([...hidden, ...list.map((t) => t.id)])]))}>{none ? "Show all" : "Hide all"}</button>}</summary>{list.map((t) => <TaskCard key={t.id} task={t} map={map?.id} onBuild={onBuild} />)}</details>;
+          // Only tasks with something on the map are hidden at once; all of them come back.
+          const none = [...marked].every((t) => hidden.includes(t.id)), any = list.some((t) => hidden.includes(t.id));
+          return list.length > 0 && <details key={g} className="group" open={local}><summary><h3>{g}</h3><small>{list.length}</small>{local && (marked.size > 0 || any) && <button className="tool" aria-label={none ? "Show all" : "Hide all"} title={none ? "Show all" : "Hide all"} onClick={(e) => (e.preventDefault(), setDoc("hiddenTasks", none ? hidden.filter((h) => !list.some((t) => t.id === h)) : [...new Set([...hidden, ...[...marked].map((t) => t.id)])]))}><Glyph n={none ? "hidden" : "eye"} /></button>}</summary>{list.map((t) => <TaskCard key={t.id} task={t} map={map?.id} local={local} onBuild={onBuild} />)}</details>;
         })}
-        {unknown > 0 && <p className="note">{unknown} {unknown === 1 ? "task" : "tasks"} too new to show yet.</p>}
+        {unknown > 0 && <p className="fresh">{unknown} new {unknown === 1 ? "task" : "tasks"} <Info text="Accepted in the game, but the task data does not have it yet. It shows up here on its own." /></p>}
         {!groups.size && <p className="empty">No active tasks. Import your logs in Settings.</p>}
       </aside>
       <div className="map-tools" role="toolbar" aria-label="Map tools">

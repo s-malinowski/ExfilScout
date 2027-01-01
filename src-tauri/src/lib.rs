@@ -141,9 +141,8 @@ fn clean_shots(app: AppHandle) -> Res<usize> {
 #[tauri::command(async)]
 fn import_logs(app: AppHandle, db: Db) -> Res<Value> {
     let dir = folder(&app, "logsPath").filter(|p| p.is_dir()).ok_or("Game log folder not found. Choose it in Settings.")?;
-    let store = db.lock().unwrap_or_else(|p| p.into_inner());
-    let (sessions, applied, skipped) = watch::import_history(&dir, &store)?;
-    Ok(json!({ "sessions": sessions, "applied": applied, "skipped": skipped }))
+    let done = watch::import_history(&dir, None, false, |c, entries| with(&db, |s| s.apply(c, entries)))?;
+    Ok(json!({ "sessions": done.sessions, "applied": done.applied, "skipped": done.skipped }))
 }
 
 #[tauri::command(async)]
@@ -309,10 +308,23 @@ fn tidy(app: &AppHandle, from: Option<String>, to: Option<String>) {
     });
 }
 
+/// Reads what the game logged while the app was closed. Goes on from the newest session of the last start,
+/// as the game may have kept writing to it.
+fn catch_up(app: &AppHandle, logs: &std::path::Path) -> Res<()> {
+    let db = app.state::<Mutex<Store>>();
+    let since = with(&db, |s| s.settings())?.get("logsRead").and_then(Value::as_u64);
+    let done = watch::import_history(logs, since, true, |c, entries| with(&db, |s| s.apply(c, entries)))?;
+    if let Some(newest) = done.newest {
+        with(&db, |s| s.set_setting("logsRead", &newest.into()))?;
+    }
+    app.emit("game", ()).map_err(err)
+}
+
 fn follow(app: AppHandle) {
     let mut w = watch::Watcher::default();
     let mut played = None;
     let mut now = watch::Now::default();
+    let mut caught_up = false;
     // ponytail: polling twice a second; switch to change notifications if it ever shows up in a profile
     for tick in 0u64.. {
         if tick % 4 == 0 {
@@ -332,6 +344,16 @@ fn follow(app: AppHandle) {
                         Ok(_) => app.emit("game", &entries),
                         Err(e) => app.emit("problem", e),
                     };
+                }
+                // After the first look at the running session, so the character played now has its profile.
+                if !caught_up && dir.is_dir() {
+                    caught_up = true;
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = catch_up(&app, &dir) {
+                            let _ = app.emit("problem", e);
+                        }
+                    });
                 }
             }
         }

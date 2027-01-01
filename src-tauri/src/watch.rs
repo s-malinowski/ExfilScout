@@ -2,14 +2,14 @@
 use crate::{
     logs::{Entry, Event, Parser},
     shots,
-    store::{Context, Store},
+    store::Context,
 };
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::UNIX_EPOCH,
 };
 
 pub fn detect_logs() -> Option<PathBuf> {
@@ -29,16 +29,17 @@ pub fn detect_logs() -> Option<PathBuf> {
     roots.iter().flat_map(|r| [r.join("Logs"), r.join("build").join("Logs")]).find(|p| p.is_dir())
 }
 
-fn sessions(logs: &Path) -> Vec<PathBuf> {
-    let mut dirs: Vec<(SystemTime, PathBuf)> = fs::read_dir(logs)
+/// Game sessions, oldest first, each with the time its folder was made in milliseconds.
+fn sessions(logs: &Path) -> Vec<(u64, PathBuf)> {
+    let mut dirs: Vec<(u64, PathBuf)> = fs::read_dir(logs)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with("log_"))
-        .filter_map(|e| Some((e.metadata().ok().filter(|m| m.is_dir())?.created().ok()?, e.path())))
+        .filter_map(|e| Some((e.metadata().ok().filter(|m| m.is_dir())?.created().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64, e.path())))
         .collect();
     dirs.sort();
-    dirs.into_iter().map(|d| d.1).collect()
+    dirs
 }
 
 #[derive(Default)]
@@ -91,17 +92,27 @@ fn complete_lines(path: &Path, offset: &mut u64) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-pub fn import_history(logs: &Path, store: &Store) -> Result<(usize, usize, usize), String> {
-    let dirs = sessions(logs);
-    let (mut applied, mut skipped) = (0, 0);
-    for dir in &dirs {
-        let mut s = Session::new(dir.clone());
+#[derive(Debug, Default, PartialEq)]
+pub struct Imported {
+    pub sessions: usize,
+    pub applied: usize,
+    pub skipped: usize,
+    /// When the newest session was made.
+    pub newest: Option<u64>,
+}
+
+/// Reads the sessions made at `since` or later, or all of them, and hands each to `apply` as the store does it.
+/// With `known_only`, characters without a profile are left out.
+pub fn import_history(logs: &Path, since: Option<u64>, known_only: bool, mut apply: impl FnMut(&mut Context, &[Entry]) -> Result<(usize, usize), String>) -> Result<Imported, String> {
+    let mut out = Imported::default();
+    for (made, dir) in sessions(logs).into_iter().filter(|(made, _)| since.is_none_or(|t| *made >= t)) {
+        let mut s = Session::new(dir);
+        s.context.known_only = known_only;
         let entries = s.read();
-        let (a, b) = store.apply(&mut s.context, &entries).map_err(|e| e.to_string())?;
-        applied += a;
-        skipped += b;
+        let (applied, skipped) = apply(&mut s.context, &entries)?;
+        out = Imported { sessions: out.sessions + 1, applied: out.applied + applied, skipped: out.skipped + skipped, newest: Some(made) };
     }
-    Ok((dirs.len(), applied, skipped))
+    Ok(out)
 }
 
 /// What is happening in the game right now. Kept here so a window can ask for it at any time.
@@ -167,7 +178,7 @@ pub struct Watcher {
 
 impl Watcher {
     pub fn poll_logs(&mut self, logs: &Path) -> (Vec<Entry>, &mut Context) {
-        if let Some(dir) = sessions(logs).pop() {
+        if let Some((_, dir)) = sessions(logs).pop() {
             if self.logs != logs || self.session.dir != dir {
                 self.logs = logs.into();
                 self.session = Session::new(dir);
@@ -242,5 +253,33 @@ mod tests {
         assert_eq!((listed(Some("2026-12-30 09:05:40.000"), None), listed(None, Some("2026-12-30 09:05:40.000"))), (1, 1));
         drop(f);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn history_goes_on_from_the_last_session_read() {
+        let logs = std::env::temp_dir().join(format!("exfilscout-history-{}", std::process::id()));
+        let session = |name: &str| {
+            fs::create_dir_all(logs.join(name)).unwrap();
+            fs::write(logs.join(name).join("x application_000.log"), format!("2026-12-30 09:00:00.000|1|Info|application|Session mode: {name}\n")).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let read = |since| {
+            let mut seen = vec![];
+            let done = import_history(&logs, since, true, |c, e| {
+                assert!(c.known_only);
+                seen.extend(e.iter().map(|e| format!("{:?}", e.event)));
+                Ok((1, 0))
+            });
+            (done.unwrap(), seen.len())
+        };
+        session("log_a");
+        session("log_b");
+        let (all, seen) = read(None);
+        assert_eq!((all.sessions, all.applied, seen), (2, 2, 2));
+        session("log_c");
+        let (new, seen) = read(all.newest);
+        assert_eq!((new.sessions, seen), (2, 2), "the last one read may have gone on, older ones are done");
+        assert!(new.newest > all.newest);
+        fs::remove_dir_all(&logs).unwrap();
     }
 }
