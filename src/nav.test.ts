@@ -4,9 +4,10 @@ import { create, finish, guide, paint, SUB, table, type Hazard, type Lock, type 
 
 const COLORS: Record<string, number[]> = { ".": [255, 255, 255], "#": [0, 0, 0], b: [255, 0, 255], L: [255, 0, 0], s: [0, 255, 0], "~": [0, 0, 255] };
 /** A net from drawings with one letter for every cell of a metre. */
-function draw(floors: Record<string, string[]>, locks: Lock[] = [], hazards: Hazard[] = [], inside: Spot[] = [], strip = 3): Net {
+function draw(floors: Record<string, string[]>, locks: Lock[] = [], hazards: Hazard[] = [], inside: Spot[] = [], stairs: Spot[][] = [], bare = false): Net {
+  const strip = 3;
   const all = Object.entries(floors), name = (n: string) => (n === "ground" ? null : n);
-  const net = create(1, all.map(([n, r]) => ({ floor: name(n), x: 0, y: 0, w: r[0].length, h: r.length })));
+  const net = create(1, all.map(([n, r]) => ({ floor: name(n), x: 0, y: 0, w: r[0].length, h: r.length, bare })));
   all.forEach(([, rows], index) => {
     const w = rows[0].length;
     for (let row = 0; row < rows.length; row += strip) {
@@ -15,7 +16,7 @@ function draw(floors: Record<string, string[]>, locks: Lock[] = [], hazards: Haz
       paint(net, index, row, strip, px);
     }
   });
-  finish(net, locks, hazards, inside);
+  finish(net, locks, hazards, inside, stairs);
   return net;
 }
 const at = (x: number, y: number, floor: string | null = null): Spot => ({ x, y, floor });
@@ -61,6 +62,20 @@ test("floors are joined by stairs only", () => {
   const way = go(net, at(0, 0), at(0, 0, "2nd Floor"));
   assert.deepEqual([way.points[0].floor, way.points.at(-1)!.floor, way.length], [null, "2nd Floor", 12]);
   assert.equal(go(net, at(0, 0), at(1, 1, "3rd Floor")).missing, "3rd Floor", "a floor nobody drew is said to be missing");
+});
+
+test("listed stairs join floors whose drawings show none", () => {
+  const rows = [".....", "....."], plan = { ground: rows, "2nd Floor": rows };
+  assert.equal(go(draw(plan), at(0, 0), at(0, 0, "2nd Floor")).missing, "2nd Floor");
+  const way = go(draw(plan, [], [], [], [[at(4, 0), at(2, 1, "2nd Floor")]]), at(0, 0), at(0, 1, "2nd Floor"));
+  assert.deepEqual([way.missing, way.rest, way.points.at(-1)!.floor], [undefined, 0, "2nd Floor"]);
+  assert.ok(way.points.some((p) => p.floor === null && p.x === 4), "by the foot of the stairs");
+});
+
+test("a picture shows no locked rooms, so the door itself is locked", () => {
+  const plan = { ground: ["..#..", "..#..", ".....", "..#..", "..#.."] }, locks = [{ ...at(2, 2), key: "k" }];
+  assert.deepEqual(go(draw(plan, locks, [], [], [], true), at(0, 2), at(4, 2)).through, [{ kind: "locked", keys: ["k"] }]);
+  assert.deepEqual(go(draw(plan, locks), at(0, 2), at(4, 2)).through, []);
 });
 
 test("closed buildings get one way in, fences none", () => {

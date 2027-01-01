@@ -3,7 +3,6 @@ import { Ammo } from "./Ammo";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Gear } from "./Gear";
 import { distance, mapFor, maps } from "./geo";
-import type { Fix } from "./ground";
 import { GuideView } from "./Guide";
 import { buildFor, Guns, NEED } from "./Guns";
 import { Hideout, useNow } from "./Hideout";
@@ -13,7 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useLive } from "./live";
 import { packing, resultsOf, spots, taskMaps, trips } from "./logic";
-import { COLORS, DEFAULTS, goalOf, LAYERS, MapView, type MapPrefs, type Mark, type Snap } from "./MapView";
+import { COLORS, DEFAULTS, goalOf, LAYERS, MapView, type MapPrefs, type Snap } from "./MapView";
 import { Objectives, Quests, StateSelect } from "./Quests";
 import { Raids } from "./Raids";
 import { MODE_NAMES, Settings } from "./Settings";
@@ -27,7 +26,6 @@ import { report } from "./report";
 import { Copy, Face, Glyph, Icon, Info, Safe } from "./ui";
 import type { Objective, Task } from "./data";
 import type { Nav } from "./way";
-import { Ways } from "./Ways";
 
 const PAGES = { map: "Map", raids: "Raids", quests: "Tasks", items: "Items", keys: "Keys", ammo: "Ammo", guns: "Guns", gear: "Gear", hideout: "Hideout", traders: "Traders", stats: "Stats", settings: "Settings" };
 type Page = keyof typeof PAGES;
@@ -86,13 +84,11 @@ function Bring({ map }: { map: string }) {
 }
 
 function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; nav: Nav; onBuild: (o: Objective) => void }) {
-  const { game, quests, map: name, setMap, status, docs, setDoc, target, setTarget, pin, setProblem, guard, position, inRaid, unplaced, seen, setSeen } = useStore();
+  const { game, quests, map: name, setMap, status, docs, setDoc, target, setTarget, pin, setProblem, guard, position, inRaid, unplaced, seen, setSeen, setSetting } = useStore();
   const [follow, setFollow] = useState(true);
   const [layers, setLayers] = useState(false);
   const [loot, setLoot] = useState("");
   const [reading, setReading] = useState(true);
-  const [draft, setDraft] = useState<Fix>();
-  const [gaps, setGaps] = useState<Mark[]>([]);
   const map = game && Object.values(game.maps).find((m) => m.normalizedName === name);
   const save = (p: Partial<MapPrefs>) => setDoc(`map:${name}`, { ...prefs, ...p });
   const flip = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
@@ -103,8 +99,6 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
   const { route } = snap, goal = goalOf(snap), task = goal?.task ? game?.tasks[goal.task] : undefined, planned = !!target[0]?.step;
   const near = position && goal ? (route ? `, ${Math.round(route.length + route.rest)} m` : `, ${Math.round(distance(position, goal))} m straight`) : "";
   const guide = goal ? `${planned ? `Stop ${goal.step}, ${goal.label}: ${target.length} left` : `${goal.label}${target.length > 1 ? `: ${target.length} spots` : ""}`}${near}${position ? "" : ". Take a screenshot in raid to see the way."}` : "";
-  const shown = useMemo(() => (gaps.length ? { ...snap, marks: [...snap.marks, ...gaps] } : snap), [snap, gaps]);
-  const fixes = useMemo(() => (layers ? [...nav.fixes, ...(draft ? [draft] : [])] : undefined), [layers, nav, draft]);
   // Layers this map has nothing for are greyed out, so a dead button is never a mystery.
   const sides = new Set(map?.extracts.map((e) => e.faction));
   const has: Record<string, boolean> = !map ? {} : {
@@ -115,9 +109,9 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
   const hint = unplaced ? "No position yet. Take another screenshot after you spawn." : inRaid && !position ? "Press your screenshot key to see where you are." : "";
   return (
     <section className={`map-page ${layers || (task && reading) ? "with-layers" : ""}`}>
-      <MapView snap={shown} follow={follow} onTarget={setTarget} onPin={pin} onProblem={setProblem} padded right={task && reading ? 280 : 0} fixes={fixes} onDraw={draft && ((p, floor) => setDraft({ ...draft, floor: draft.points.length ? draft.floor : floor, points: [...draft.points, p] }))} />
+      <MapView snap={snap} follow={follow} onTarget={setTarget} onPin={pin} onProblem={setProblem} padded right={task && reading ? 280 : 0} />
       <aside className="side tasks">
-        <select className="pick-map" aria-label="Map" value={name} onChange={(e) => (setTarget([]), setDraft(undefined), setGaps([]), setMap(e.target.value))}>{maps.flatMap((m) => [m.key, ...(m.altMaps ?? [])]).map((k) => [k, game && Object.values(game.maps).find((m) => m.normalizedName === k)?.name] as const).filter(([, n]) => n).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+        <select className="pick-map" aria-label="Map" value={name} onChange={(e) => (setTarget([]), setMap(e.target.value))}>{maps.flatMap((m) => [m.key, ...(m.altMaps ?? [])]).map((k) => [k, game && Object.values(game.maps).find((m) => m.normalizedName === k)?.name] as const).filter(([, n]) => n).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
         {map && <small>{map.raidDuration} min · {map.players} players</small>}
         {!inRaid && <LastRaid />}
         {!inRaid && <Trips map={map?.id} />}
@@ -139,7 +133,7 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
         <button aria-pressed={follow} onClick={() => setFollow(!follow)}>Follow me</button>
         <button onClick={() => toggle("minimap")}>Minimap</button>
         <button onClick={() => toggle("compass")}>Compass</button>
-        <button aria-pressed={layers} onClick={() => (setLayers(!layers), setDraft(undefined), setGaps([]))}>Layers</button>
+        <button aria-pressed={layers} onClick={() => setLayers(!layers)}>Layers</button>
       </div>
       {(guide || hint) && <div className="hint" role="status">{unplaced ? hint : guide || hint}{!!route?.notes.length && <small>{route.notes.join(" · ")}</small>}
         {planned && <span className="field"><button title="Leave out this stop and go on to the next" onClick={() => setTarget(target.slice(1))}>Next stop</button>
@@ -151,7 +145,7 @@ function MapPage({ snap, prefs, nav, onBuild }: { snap: Snap; prefs: MapPrefs; n
         <div className="chips">{LAYERS.map(([k, label]) => <button key={k} aria-pressed={prefs.on.includes(k)} disabled={!has[k]} title={has[k] ? undefined : k === "owned" ? "Mark keys you own on the Keys page first" : "Nothing to show on this map"} style={{ "--c": COLORS[k] ?? "var(--dim)" } as CSSProperties} onClick={() => save({ on: flip(prefs.on, k) })}>{label}</button>)}</div>
         <label>Marker size <input type="range" min={0.6} max={2} step={0.1} value={prefs.size} onChange={(e) => save({ size: Number(e.target.value) })} /></label>
         {map && map.btrStops.length > 0 && prefs.on.includes("btr") && <><h3>BTR seen at stop</h3><div className="field">{map.btrStops.map((_, i) => <button key={i} aria-pressed={seen?.map === map.id && seen.stop === i} onClick={() => setSeen({ map: map.id, stop: i, time: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) })}>{i + 1}</button>)}</div></>}
-        {map && <Ways key={map.id} map={map} nav={nav} draft={draft} setDraft={setDraft} setGaps={setGaps} />}
+        {nav.able && <label><input type="checkbox" checked={nav.on} onChange={(e) => void setSetting(nav.key, { on: e.target.checked })} /> Go around walls</label>}
         <h3>Loose loot</h3>
         <input type="search" placeholder="Find an item" value={loot} onChange={(e) => setLoot(e.target.value)} />
         {game && findItems(game.items, loot, 400).filter((i) => can.has(i.id) && !prefs.loot.includes(i.id)).slice(0, 8).map((i) => <button key={i.id} className="link" onClick={() => (save({ loot: [...prefs.loot, i.id] }), setLoot(""))}>+ {i.name}</button>)}

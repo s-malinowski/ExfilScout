@@ -83,7 +83,7 @@ pub fn cursor() -> Result<POINT> {
 }
 
 /// Only the window title is read, so other programs are never photographed on hover.
-fn game_in_front() -> bool {
+pub fn game_in_front() -> bool {
     let mut title = [0u16; 64];
     let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut title) };
     String::from_utf16_lossy(&title[..n.max(0) as usize]) == "EscapeFromTarkov"

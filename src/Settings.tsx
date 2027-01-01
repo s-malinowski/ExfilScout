@@ -120,9 +120,10 @@ export function Settings({ refused, update }: { refused: string[]; update: Updat
       {Object.entries(HOTKEYS).map(([k, [label, standard]]) => <div key={k} className="field key"><label>{label} <input readOnly value={hotkeys[k] ?? standard} onKeyDown={(e) => { if (e.key === "Tab") return; e.preventDefault(); const c = e.key === "Backspace" ? "" : combo(e); if (c !== null) void setSetting("hotkeys", { ...hotkeys, [k]: c }); }} /></label>{refused.includes(k) && <em className="minus">Used by another app</em>}</div>)}
       <p>Click a field and press the keys. Backspace turns it off.</p>
       </div></section>
-      <section className="group"><h2>Notifications <Info text={"ExfilScout has to be running. In a raid it waits until the raid is over."} /></h2><div>
+      <section className="group"><h2>Notifications <Info text={"ExfilScout has to be running. Hideout and restocks wait until your raid is over."} /></h2><div>
       <div className="field"><label><input type="checkbox" checked={boot.settings.alerts !== false} onChange={(e) => void setSetting("alerts", e.target.checked)} /> Hideout and timers</label>
-        <label><input type="checkbox" checked={boot.settings.restocks !== false} onChange={(e) => void setSetting("restocks", e.target.checked)} /> Restocks</label><Info text="When a trader restocks whose offer you marked with a star under Traders." /></div>
+        <label><input type="checkbox" checked={boot.settings.restocks !== false} onChange={(e) => void setSetting("restocks", e.target.checked)} /> Restocks</label><Info text="When a trader restocks whose offer you marked with a star under Traders." />
+        <label><input type="checkbox" checked={boot.settings.raidStart !== false} onChange={(e) => void setSetting("raidStart", e.target.checked)} /> Raid start</label><Info text="When a raid is found, and about ten seconds before it starts. Only while you are out of the game window." /></div>
       </div></section>
       <section className="group"><h2>Updates <Info text={"ExfilScout asks GitHub for a new version when it starts, downloads it in the background and installs it when you close the app, never while the game is running. The arrow at the top of the window installs it right away."} /></h2><div>
       <div className="field"><label><input type="checkbox" checked={boot.settings.autoUpdate !== false} onChange={(e) => void setSetting("autoUpdate", e.target.checked)} /> Install automatically</label></div>

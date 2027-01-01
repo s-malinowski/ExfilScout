@@ -124,6 +124,8 @@ pub struct Now {
     pub raid: Option<String>,
     /// The server session of the current raid, the same for everyone in it.
     pub session: Option<String>,
+    /// When everyone had loaded and the countdown began.
+    pub ready: Option<String>,
     pub started: Option<String>,
     /// Whether the current raid is played as a Scav. None when the log does not tell.
     pub scav: Option<bool>,
@@ -139,6 +141,7 @@ impl Now {
                 Event::RaidCreated { location, session, scav, .. } => *self = Now { place: Some(location.clone()), raid: Some(e.at.clone()), session: Some(session.clone()).filter(|s| !s.is_empty()), scav: *scav, ..Default::default() },
                 // Offline raids only name the scene.
                 Event::Scene { path } if self.raid.is_none() => *self = Now { place: Some(path.clone()), ..Default::default() },
+                Event::RaidReady => self.ready = Some(e.at.clone()),
                 Event::RaidStarted => self.started = Some(e.at.clone()),
                 Event::RaidOver | Event::RaidCancelled | Event::Profile { .. } => *self = Now { place: self.place.take(), ..Default::default() },
                 _ => {}

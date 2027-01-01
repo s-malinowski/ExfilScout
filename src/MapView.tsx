@@ -4,7 +4,6 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameMap } from "./data";
 import { at, box, crs, distance, drawing, floorOf, mapFor, type Vec } from "./geo";
-import type { Fix } from "./ground";
 import type { Shot } from "./guides";
 import { sites, SWITCHED, toll, type Place } from "./logic";
 import { elsewhere } from "./mates";
@@ -20,7 +19,7 @@ export const LAYERS: [string, string][] = [
 ];
 export const COLORS: Record<string, string> = {
   quests: "#f2c14e", pmc: "#58c98b", scav: "#d9a05b", shared: "#62b6e8", transits: "#b79cf0", bosses: "#ef6a5b", spawnPmc: "#8fd0ff", spawnScav: "#c7a98a",
-  locks: "#e6e0c8", btr: "#7fe0d0", loot: "#ff9fd0", container: "#a9b8b0", gap: "#ef6a5b",
+  locks: "#e6e0c8", btr: "#7fe0d0", loot: "#ff9fd0", container: "#a9b8b0",
 };
 
 /** `step` marks targets that belong together as a plan and are visited in this order; `open`: the plan was made before the start was known. */
@@ -90,19 +89,17 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
 
 const text = (s: string) => Object.assign(document.createElement("span"), { textContent: s }).innerHTML;
 
-type Props = { snap: Snap; follow: boolean; onTarget?: (t: Target[]) => void; onPin?: (p: Vec, remove: boolean) => void; onProblem?: (s: string) => void; still?: { zoom: number }; padded?: boolean; /** Room a panel takes on the right. */ right?: number; fixes?: Fix[]; onDraw?: (p: { x: number; z: number }, floor: string | null) => void };
+type Props = { snap: Snap; follow: boolean; onTarget?: (t: Target[]) => void; onPin?: (p: Vec, remove: boolean) => void; onProblem?: (s: string) => void; still?: { zoom: number }; padded?: boolean; /** Room a panel takes on the right. */ right?: number };
 
-export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padded, right = 0, fixes, onDraw }: Props) {
+export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padded, right = 0 }: Props) {
   const { map: name, position, target, marks, areas, size: scale, squad, session, lost, pins, zoom, route } = snap;
   const def = mapFor(name);
-  const calls = useRef({ onTarget, onPin, onProblem, onDraw });
-  calls.current = { onTarget, onPin, onProblem, onDraw };
+  const calls = useRef({ onTarget, onPin, onProblem });
+  calls.current = { onTarget, onPin, onProblem };
   const fixed = !!still;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<{ map: L.Map; marks: L.LayerGroup; me: L.LayerGroup; pins: L.LayerGroup } | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
-  const shown = useRef(floor);
-  shown.current = floor;
   const [svg, setSvg] = useState<SVGElement | null>(null);
 
   useEffect(() => {
@@ -123,7 +120,6 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
       if (!e.originalEvent.altKey) return calls.current.onTarget?.([{ x, y: 0, z, label: "Marked spot" }]);
       calls.current.onPin?.({ x, y: 0, z }, false);
     });
-    m.on("click", (e) => calls.current.onDraw?.({ x: e.latlng.lng, z: e.latlng.lat }, shown.current));
     const size = new ResizeObserver(() => m.invalidateSize());
     size.observe(host.current);
     let live = true;
@@ -168,7 +164,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
         ? L.marker(at(m.p), { icon: L.divIcon({ className: "mark", html: `<i style="--c:${color};opacity:${other ? 0.45 : 1}">${drawn ? `<svg class="glyph" viewBox="0 0 16 16"><path d="${drawn}"/></svg>` : m.glyph}</i>${m.label ? `<b style="--c:${color}">${text(m.label)}</b>` : ""}`, iconSize: [20 * scale, 20 * scale] }) })
         : L.circleMarker(at(m.p), { radius: 3.5 * scale, color, weight: 1, fillOpacity: other ? 0.2 : 0.75, opacity: other ? 0.4 : 1 });
       layer.bindTooltip(`<b>${text(m.title)}</b>${m.more ? `<br>${text(m.more)}` : ""}`, { className: "tip" });
-      layer.on("click", () => !calls.current.onDraw && calls.current.onTarget?.([{ ...m.p, label: m.title, task: m.task, objective: m.objective }]));
+      layer.on("click", () => calls.current.onTarget?.([{ ...m.p, label: m.title, task: m.task, objective: m.objective }]));
       // An area lets the mouse through, as it can fill the whole screen. Its mark brings it out instead.
       const faint = { fillOpacity: other ? 0.05 : 0.1, weight: 1.5, opacity: other ? 0.4 : 0.8 };
       const areas = (m.areas ?? []).map((a) => L.polygon(a.map(at), { color, interactive: false, ...faint }).addTo(g));
@@ -200,18 +196,6 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     const g = L.layerGroup(areas.map((a) => L.polygon(a.outline.map(at), { color: "#ef6a5b", weight: 1, fillOpacity: 0.25 }).bindTooltip(text(a.title), { className: "tip" }))).addTo(m);
     return () => void g.remove();
   }, [areas, def]);
-
-  // Corrections drawn by hand, on the floor they belong to.
-  useEffect(() => {
-    const m = view.current?.map, here = fixes?.filter((f) => f.floor === floor || f.kind === "danger");
-    if (!m || !here?.length) return;
-    const g = L.layerGroup(here.map((f) => {
-      const look = { color: f.kind === "way" ? "#58c98b" : "#ef6a5b", weight: 4, interactive: false };
-      return f.kind === "danger" && f.points.length > 2 ? L.polygon(f.points.map(at), look) : L.polyline(f.points.map(at), look);
-    })).addTo(m);
-    for (const f of here) for (const p of f.points) L.circleMarker(at(p), { radius: 3, color: "#fff", weight: 1, interactive: false }).addTo(g);
-    return () => void g.remove();
-  }, [fixes, floor, def]);
 
   useEffect(() => {
     if (def && position) setFloor(floorOf(def, position));

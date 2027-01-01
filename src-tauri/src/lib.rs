@@ -151,6 +151,11 @@ fn load_data(app: AppHandle, mode: String, name: String, force: bool) -> Res<Res
     data::load(&cache, &mode, &name, force).map(Response::new)
 }
 
+#[tauri::command(async)]
+fn tile(app: AppHandle, url: String) -> Res<Response> {
+    data::tile(&app.path().app_cache_dir().map_err(err)?, &url).map(Response::new)
+}
+
 /// Opens a web page in the default browser. Only the sites the game data links to.
 #[tauri::command]
 fn open_url(url: String) -> Res<()> {
@@ -231,8 +236,12 @@ fn save_png(path: PathBuf, bytes: Vec<u8>) -> Res<()> {
 }
 
 /// Shows a Windows notification. Windows drops it for a copy that was never installed.
+/// With `away`, only while the player looks at something other than the game.
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Res<()> {
+fn notify(app: AppHandle, title: String, body: String, away: Option<bool>) -> Res<()> {
+    if away == Some(true) && scan::game_in_front() {
+        return Ok(());
+    }
     use ::windows::{core::{h, HSTRING}, UI::Notifications::{ToastNotification, ToastNotificationManager, ToastTemplateType}};
     let show = || -> ::windows::core::Result<()> {
         let xml = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02)?;
@@ -445,7 +454,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
-            export_profile, import_profile, import_logs, clean_shots, load_data, open_url, publish, snapshot, share, squad_host, squad_leave, squad_sync, set_hover, set_names, save_png, notify, check_update, prepare_update, install_update,
+            export_profile, import_profile, import_logs, clean_shots, load_data, tile, open_url, publish, snapshot, share, squad_host, squad_leave, squad_sync, set_hover, set_names, save_png, notify, check_update, prepare_update, install_update,
             windows::toggle_window, windows::show_item, windows::show_marks, windows::marks_state, windows::lock_windows, windows::set_hotkeys
         ])
         .run(context)

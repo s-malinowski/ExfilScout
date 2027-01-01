@@ -3,8 +3,8 @@
  * All places are counted in cells of the map picture; `Net.cell` says how many metres one is.
  */
 export type Spot = { x: number; y: number; floor: string | null };
-/** A floor, cut to the part that has anything on it. */
-export type Sheet = { floor: string | null; x: number; y: number; w: number; h: number };
+/** A floor, cut to the part that has anything on it. `bare`: not every locked room in it is marked, so the doors have to be. */
+export type Sheet = { floor: string | null; x: number; y: number; w: number; h: number; bare?: boolean };
 /**
  * Ground with something to say about it. `keys` open a locked one; without any the key is unknown.
  * "unmapped": a building without a floor plan, though things lie in it. "door": the drawing closes the building, so the way in is a guess.
@@ -12,9 +12,9 @@ export type Sheet = { floor: string | null; x: number; y: number; w: number; h: 
 export type Area = { kind: "water" | "locked" | "hazard" | "unmapped" | "door"; label?: string; keys?: string[] };
 export type Lock = Spot & { key: string };
 export type Hazard = { label: string; outline: { x: number; y: number }[] };
-/** `area` holds the place of an entry in `areas` plus one, so that 0 is plain ground. */
+/** `area` holds the place of an entry in `areas` plus one, so that 0 is plain ground. `stairs`: 1 is a colour in the drawing, 2 an entry in `Net.links`. */
 type Floor = Sheet & { at: number; mask: Uint8Array; area: Uint16Array; stairs: Uint8Array };
-export type Net = { cell: number; floors: Floor[]; areas: Area[]; size: number };
+export type Net = { cell: number; floors: Floor[]; areas: Area[]; size: number; links: Map<number, number[]> };
 /** `rest`: metres between the end of the way and the goal. `missing`: the goal's floor, when the drawing does not show it there. */
 export type Way = { points: Spot[]; length: number; rest: number; missing?: string; through: Area[]; goal: number };
 
@@ -28,7 +28,7 @@ const OPEN = Uint8Array.from({ length: 8 }, (_, c) => Number([LOCKED, STAIRS, WA
 const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
 const PENDING = 0xffff, SOLID = 0xfffe, FAR = 0x7fffffff;
 /** A locked door or a minefield is worth a long detour, but stays the way when there is no other. */
-const COST = { water: 4, locked: 100, hazard: 100, unmapped: 6, door: 4 }, STEPS = 80, RING = 2048;
+const COST = { water: 4, locked: 100, hazard: 100, unmapped: 30, door: 4 }, STEPS = 80, RING = 2048;
 /** Metres of stairs from one floor to the next. */
 const LEVEL = 4;
 
@@ -39,7 +39,7 @@ export function create(cell: number, sheets: Sheet[]): Net {
     size += n;
     return { ...s, at: size - n, mask: new Uint8Array(n), area: new Uint16Array(n), stairs: new Uint8Array(n) };
   });
-  return { cell, floors, areas: [{ kind: "water" }], size };
+  return { cell, floors, areas: [{ kind: "water" }], size, links: new Map() };
 }
 
 /** Reads rows of cells from a picture of them, which has to include one more row below. */
@@ -80,11 +80,12 @@ const floorAt = (net: Net, n: number) => net.floors.findIndex((f) => n >= f.at &
 function around(net: Net, n: number, visit: (to: number, step: number) => void): void {
   const i = floorAt(net, n), f = net.floors[i], c = n - f.at, m = f.mask[c];
   for (let d = 0; d < 8; d++) if (m & (1 << d)) visit(n + DX[d] + DY[d] * f.w, d & 1 ? 7 : 5);
-  if (!f.stairs[c]) return;
+  if (f.stairs[c] & 2) for (const to of net.links.get(n)!) visit(to, STEPS / 2);
+  if (!(f.stairs[c] & 1)) return;
   const x = f.x + (c % f.w), y = f.y + Math.floor(c / f.w);
   for (const o of net.floors) {
     const to = (y - o.y) * o.w + x - o.x;
-    if (o !== f && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h && o.stairs[to] && o.mask[to]) visit(o.at + to, STEPS / 2);
+    if (o !== f && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h && o.stairs[to] & 1 && o.mask[to]) visit(o.at + to, STEPS / 2);
   }
 }
 
@@ -113,6 +114,21 @@ function nameLocked(net: Net, f: Floor, locks: Lock[]): void {
       }
     }
     net.areas[id - 1].keys = [...keys];
+  }
+}
+
+/** Locked doors on a floor without marked rooms: the ground close to the lock that lies between two walls, but not the corridor in front of it. */
+function shutDoors(net: Net, f: Floor, locks: Lock[]): void {
+  const near = Math.ceil(1.2 / net.cell), wide = 1.6 / net.cell;
+  const free = (c: number, d: number) => { let n = 0; for (; n <= wide && f.mask[c] & (1 << d); n++) c += DX[d] + DY[d] * f.w; return n * (d & 1 ? Math.SQRT2 : 1); };
+  for (const l of locks) {
+    if (l.floor !== f.floor) continue;
+    const id = net.areas.push({ kind: "locked", keys: [l.key] });
+    for (let y = Math.max(0, l.y - f.y - near); y <= Math.min(f.h - 1, l.y - f.y + near); y++)
+      for (let x = Math.max(0, l.x - f.x - near); x <= Math.min(f.w - 1, l.x - f.x + near); x++) {
+        const c = y * f.w + x;
+        if (f.mask[c] && !f.area[c] && Math.hypot(x + f.x - l.x, y + f.y - l.y) <= near && [0, 1, 2, 3].some((d) => free(c, d) + free(c, d + 4) < wide)) f.area[c] = id;
+      }
   }
 }
 
@@ -157,10 +173,11 @@ function thinnest(f: Floor, home: (c: number) => boolean, out: (c: number) => bo
   return best;
 }
 
-/** Names what the ground is, finds ways into closed buildings, then drops everything that cannot be walked to. `inside`: places known to be reachable. */
-export function finish(net: Net, locks: Lock[], hazards: Hazard[], inside: Spot[] = []): void {
+/** Names what the ground is, finds ways into closed buildings, then drops everything that cannot be walked to. `inside`: places known to be reachable. `stairs`: the same stairs as seen on one floor after another. */
+export function finish(net: Net, locks: Lock[], hazards: Hazard[], inside: Spot[] = [], stairs: Spot[][] = []): void {
   for (const f of net.floors) {
     nameLocked(net, f, locks);
+    if (f.bare) shutDoors(net, f, locks);
     enterSolid(net, f, inside);
     // ponytail: the data gives hazards a height, but the drawing has none, so they count for the ground floor only
     if (f.floor === null)
@@ -171,7 +188,8 @@ export function finish(net: Net, locks: Lock[], hazards: Hazard[], inside: Spot[
             if (within(h.outline, x, y) && f.area[(y - f.y) * f.w + x - f.x] !== SOLID) f.area[(y - f.y) * f.w + x - f.x] = id;
       }
   }
-  const part = new Int32Array(net.size), queue = new Int32Array(net.size), sizes = [0];
+  const part = new Int32Array(net.size), queue = new Int32Array(net.size);
+  let sizes = [0];
   const spread = (from: number, id: number) => {
     let end = 1;
     queue[0] = from;
@@ -179,7 +197,25 @@ export function finish(net: Net, locks: Lock[], hazards: Hazard[], inside: Spot[
     for (let i = 0; i < end; i++) around(net, queue[i], (to) => void (part[to] !== id && ((part[to] = id), (queue[end++] = to))));
     return end;
   };
-  for (const f of net.floors) for (let c = 0; c < f.mask.length; c++) if (f.mask[c] && !part[f.at + c]) sizes[sizes.length] = spread(f.at + c, sizes.length);
+  const divide = () => {
+    part.fill(0);
+    sizes = [0];
+    for (const f of net.floors) for (let c = 0; c < f.mask.length; c++) if (f.mask[c] && !part[f.at + c]) sizes[sizes.length] = spread(f.at + c, sizes.length);
+  };
+  divide();
+  // The nearest ground that is part of something larger than the steps themselves.
+  const foot = (p: Spot) => nearest(net, net.floors.find((f) => f.floor === p.floor), p, 3, (n) => sizes[part[n]] * net.cell ** 2 >= 4)?.node;
+  for (const all of stairs)
+    for (let i = 1; i < all.length; i++) {
+      const [a, b] = [foot(all[i - 1]), foot(all[i])];
+      if (a === undefined || b === undefined) continue;
+      for (const [n, to] of [[a, b], [b, a]]) {
+        const f = net.floors[floorAt(net, n)];
+        f.stairs[n - f.at] |= 2;
+        net.links.set(n, [...(net.links.get(n) ?? []), to]);
+      }
+    }
+  if (net.links.size) divide();
   const main = sizes.indexOf(Math.max(...sizes)), ground = net.floors.find((f) => f.floor === null);
   if (ground) {
     // Closed buildings of 20 square metres and more; smaller ones are sheds nobody can enter.
@@ -203,23 +239,22 @@ export function finish(net: Net, locks: Lock[], hazards: Hazard[], inside: Spot[
   for (const f of net.floors) for (let c = 0; c < f.mask.length; c++) if (part[f.at + c] !== main) f.mask[c] = 0;
 }
 
-/** The nearest cell to walk on: on the same floor when it has one close by, else on the ground. */
-export function snap(net: Net, p: Spot): { node: number; off: number } | undefined {
-  const search = (f: Floor | undefined, metres: number) => {
-    if (!f) return;
-    const [cx, cy] = [Math.round(p.x) - f.x, Math.round(p.y) - f.y];
-    let node = -1, best = Infinity;
-    for (let r = 0; r <= Math.min(metres / net.cell, best); r++)
-      for (let y = cy - r; y <= cy + r; y++)
-        for (let x = cx - r; x <= cx + r; x += y === cy - r || y === cy + r ? 1 : 2 * r || 1) {
-          if (x < 0 || y < 0 || x >= f.w || y >= f.h || !f.mask[y * f.w + x]) continue;
-          const off = Math.hypot(x - cx, y - cy);
-          if (off < best) (best = off), (node = f.at + y * f.w + x);
-        }
-    return node < 0 ? undefined : { node, off: best * net.cell };
-  };
-  return search(net.floors.find((f) => f.floor === p.floor), 10) ?? search(net.floors.find((f) => f.floor === null), 150);
+function nearest(net: Net, f: Floor | undefined, p: Spot, metres: number, fits = (_: number) => true): { node: number; off: number } | undefined {
+  if (!f) return;
+  const [cx, cy] = [Math.round(p.x) - f.x, Math.round(p.y) - f.y];
+  let node = -1, best = Infinity;
+  for (let r = 0; r <= Math.min(metres / net.cell, best); r++)
+    for (let y = cy - r; y <= cy + r; y++)
+      for (let x = cx - r; x <= cx + r; x += y === cy - r || y === cy + r ? 1 : 2 * r || 1) {
+        if (x < 0 || y < 0 || x >= f.w || y >= f.h || !f.mask[y * f.w + x] || !fits(f.at + y * f.w + x)) continue;
+        const off = Math.hypot(x - cx, y - cy);
+        if (off < best) (best = off), (node = f.at + y * f.w + x);
+      }
+  return node < 0 ? undefined : { node, off: best * net.cell };
 }
+/** The nearest cell to walk on: on the same floor when it has one close by, else on the ground. */
+export const snap = (net: Net, p: Spot): { node: number; off: number } | undefined =>
+  nearest(net, net.floors.find((f) => f.floor === p.floor), p, 10) ?? nearest(net, net.floors.find((f) => f.floor === null), p, 150);
 
 /** Cost from every cell to the nearest goal. With `until`, it stops once those are known. */
 export function flood(net: Net, goals: number[], owned: Set<string>, until?: number[]): Int32Array {

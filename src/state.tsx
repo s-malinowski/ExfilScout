@@ -10,7 +10,7 @@ import { inferred, statuses, type Docs, type Quests, type Status } from "./logic
 export type Profile = { id: number; name: string; mode: Mode };
 export type Raid = { raid_id: string; location: string; online: boolean; at: string; ended_at: string | null; hidden: boolean; /** Null when the log did not tell. */ scav: boolean | null };
 export type Folder = { path: string; exists: boolean } | null;
-type Now = { place: string | null; raid: string | null; session: string | null; started: string | null; scav: boolean | null; position: Position | null; unplaced: boolean };
+type Now = { place: string | null; raid: string | null; session: string | null; /** Everyone has loaded. */ ready: string | null; started: string | null; scav: boolean | null; position: Position | null; unplaced: boolean };
 export type Boot = { profiles: Profile[]; settings: Record<string, unknown>; logs: Folder; shots: Folder; /** The folder with the daily copies. */ copies: string; /** What happened to the progress file, said once. */ notice: string | null };
 export type Position = Vec & { yaw: number };
 type Progress = { quests: Quests; docs: Docs; raids: Raid[] };
@@ -121,7 +121,7 @@ const useApp = () => {
   const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
   const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
 
-  return { boot, names, readable, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, scav: now?.scav ?? undefined, target, setTarget, pins, pin, raidMap: now?.raid || position ? found : undefined, session: now?.session ?? undefined, squad, setSquad, link, setLink, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+  return { boot, names, readable, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, raidFound: now?.raid ?? undefined, raidReady: now?.ready ?? undefined, scav: now?.scav ?? undefined, target, setTarget, pins, pin, raidMap: now?.raid || position ? found : undefined, session: now?.session ?? undefined, squad, setSquad, link, setLink, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
 };
 
 const Ctx = createContext<ReturnType<typeof useApp> | null>(null);

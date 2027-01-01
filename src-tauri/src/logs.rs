@@ -19,6 +19,8 @@ pub enum Event {
     /// `scav` is None when the log does not tell.
     /// `raid_id` is given to each player on joining, so a squad in one raid has several. `session` is the same for all of them.
     RaidCreated { location: String, raid_id: String, session: String, online: bool, scav: Option<bool> },
+    /// Everyone has loaded and the countdown begins, some ten seconds before the raid.
+    RaidReady,
     RaidStarted,
     RaidCancelled,
     RaidOver,
@@ -138,6 +140,10 @@ fn message_event(m: &str) -> Option<Event> {
             scav: None,
         });
     }
+    // The colon keeps out `GameSpawned`, which comes later.
+    if m.contains("application|GameSpawn:") {
+        return Some(Event::RaidReady);
+    }
     if m.contains("application|GameStarted") {
         return Some(Event::RaidStarted);
     }
@@ -206,5 +212,7 @@ mod tests {
         assert!(p.feed(&format!("{head}{{\n \"message\": {{\"type\": 1, \"text\": \"hi\"}}\n}}\n")).is_empty());
         assert!(p.feed(&format!("{head}{{\n \"message\": \n")).is_empty());
         assert_eq!(p.feed("2026-12-30 18:31:00.000|1.4|Info|application|GameStarted:1\n").len(), 1);
+        let ready = p.feed("2026-12-30 18:32:00.000|1.4|Info|application|GameSpawn:1\n2026-12-30 18:32:10.000|1.4|Info|application|GameSpawned:2\n");
+        assert_eq!(ready.iter().map(|e| &e.event).collect::<Vec<_>>(), [&Event::RaidReady]);
     }
 }

@@ -456,3 +456,9 @@ export function trips(tasks: Record<string, Task>, status: Record<string, Status
   }
   return [...out.values()].sort((a, b) => b.tasks.length - a.tasks.length || b.whole.length - a.whole.length);
 }
+
+/** What to call out about a raid, from the log times of its steps. Nothing when they are old, as after a start of the app in the middle of a raid. */
+export function raidSignal(found: string | undefined, ready: string | undefined, now: number): string | undefined {
+  const at = ready ?? found;
+  return at && now - Date.parse(at.replace(" ", "T")) < 30_000 ? (ready ? "Raid starts" : "Raid found") : undefined;
+}

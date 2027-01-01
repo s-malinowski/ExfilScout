@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dropBuried, fillSides } from "./data.ts";
 import { addSeason, SEASON, seasonFlea } from "./season.ts";
-import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, restocks, sites, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
+import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, raidSignal, restocks, sites, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -173,6 +173,15 @@ test("the farm, the collector and starred traders say when they are ready", () =
   assert.deepEqual(on({ water: { filter: 0, since: 0 } }), []);
   const shops = (now: number) => restocks(game, { offers: ["p:a", "p:b"] }, now).map((r) => r.name);
   assert.deepEqual([shops(8e6), shops(9e6), shops(9e6 + 3_600_000)], [["Prapor"], ["Prapor"], []]);
+});
+
+test("a raid is called out when found and when it starts, but not long after", () => {
+  const found = "2026-12-30 21:43:39.133", ready = "2026-12-30 21:45:57.156", at = (t: string) => Date.parse(t.replace(" ", "T")) + 2000;
+  assert.equal(raidSignal(found, undefined, at(found)), "Raid found");
+  assert.equal(raidSignal(found, ready, at(ready)), "Raid starts");
+  assert.equal(raidSignal(undefined, ready, at(ready)), "Raid starts", "offline raids are not found, they only start");
+  assert.equal(raidSignal(found, undefined, at(ready)), undefined, "the app was opened while the raid was loading");
+  assert.equal(raidSignal(undefined, undefined, at(ready)), undefined);
 });
 
 test("a key lists its doors once per map and only tasks still to do", () => {
