@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fillSides } from "./data.ts";
 import { addSeason, SEASON, seasonFlea } from "./season.ts";
-import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, restocks, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
+import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, restocks, sites, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
 
 const task = (id: string, reqs: [string, string[]][] = [], extra = {}) =>
   ({ id, name: id, minPlayerLevel: 1, factionName: "Any", taskRequirements: reqs.map(([task, status]) => ({ task, status })), objectives: [], ...extra }) as any;
@@ -192,4 +192,14 @@ test("survival counts only the raids that were marked", () => {
   const raids = ["a", "b", "c", "d"].map((raid_id) => ({ raid_id }));
   assert.deepEqual(survival(raids, { a: "survived", b: "survived", c: "died", gone: "died" }), { marked: 3, share: 2 / 3 });
   assert.deepEqual(survival(raids, {}), { marked: 0, share: 0 });
+});
+
+test("what a task asks for in one place is one mark, and its area comes along", () => {
+  const square = [{ x: 0, y: 0, z: 0 }, { x: 9, y: 0, z: 0 }, { x: 9, y: 0, z: 9 }], zone = (x: number, y = 0, outline?: object[]) => ({ id: "z", map: "m", position: { x, y, z: 0 }, outline });
+  const t = task("t", [], { objectives: [
+    { id: "go", type: "visit", description: "Locate it", zones: [zone(5, 0, square)] }, { id: "put", type: "plantItem", description: "Stash it", zones: [zone(6)] },
+    { id: "up", type: "visit", description: "Look upstairs", zones: [zone(5, 4)] }, { id: "off", type: "shoot", description: "Elsewhere", zones: [{ ...zone(5), map: "n" }] },
+  ] });
+  assert.deepEqual(sites(t, "m", {}).map((s) => [s.objective, s.type, s.text, s.areas]), [["go", "plantItem", "Locate it\nStash it", [square]], ["up", "visit", "Look upstairs", []]]);
+  assert.deepEqual(sites(t, "m", { counts: { go: 1 } }).map((s) => s.objective), ["put", "up"]);
 });

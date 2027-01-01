@@ -6,9 +6,10 @@ import type { GameMap } from "./data";
 import { at, box, crs, distance, drawing, floorOf, mapFor, type Vec } from "./geo";
 import type { Fix } from "./ground";
 import type { Shot } from "./guides";
-import { open, placesOf, SWITCHED, toll } from "./logic";
+import { sites, SWITCHED, toll, type Place } from "./logic";
 import { elsewhere } from "./mates";
 import { useStore, type Position } from "./state";
+import { GLYPHS, typeGlyph } from "./ui";
 import type { Leg, Route } from "./way";
 
 export type MapPrefs = { on: string[]; containers: string[]; loot: string[]; size: number };
@@ -23,7 +24,7 @@ export const COLORS: Record<string, string> = {
 };
 
 /** `step` marks targets that belong together as a plan and are visited in this order; `open`: the plan was made before the start was known. */
-export type Target = Vec & { label: string; task?: string; objective?: string; step?: number; open?: boolean };
+export type Target = Place & { label: string; task?: string; objective?: string; step?: number; open?: boolean };
 /** One picture and the text for the current goal, as the overlay shows it. */
 export type Shown = { title: string; text: string; needs: string[]; steps: string[]; shot?: Shot; n: number; of: number; note?: string };
 export type Mate = { id: string; name: string; map: string; /** Number of the raid, empty outside one. */ raid: string; position?: Position; /** Of the position, in minutes. */ age: number; active: string[]; needs: string[] };
@@ -38,7 +39,8 @@ export const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#f
 export const goalOf = ({ position: me, target, route }: Pick<Snap, "position" | "target" | "route">): Target | undefined =>
   target[0]?.step || !me ? target[0] : route ? target[route.goal] : target.reduce<Target | undefined>((a, b) => (a && distance(me, a) <= distance(me, b) ? a : b), undefined);
 
-export type Mark = { p: Vec; layer: string; title: string; glyph?: string; more?: string; label?: string; task?: string; objective?: string };
+/** `glyph`: a name out of `GLYPHS`, else a character. `areas`: everywhere this can be done. */
+export type Mark = { p: Place; layer: string; title: string; glyph?: string; areas?: Vec[][]; more?: string; label?: string; task?: string; objective?: string };
 
 export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
   const { game, status, docs, seen } = useStore();
@@ -49,9 +51,7 @@ export function useMarks(map: GameMap | undefined, prefs: MapPrefs): Mark[] {
     if (on.has("quests"))
       for (const t of Object.values(game.tasks)) {
         if (status[t.id] !== "active" || docs.hiddenTasks?.includes(t.id)) continue;
-        for (const o of t.objectives) {
-          if (open(o, docs)) for (const p of placesOf(o, map.id)) out.push({ p, layer: "quests", title: t.name, more: o.description, glyph: "!", task: t.id, objective: o.id });
-        }
+        for (const s of sites(t, map.id, docs)) out.push({ p: s.p, layer: "quests", title: t.name, more: s.text, glyph: typeGlyph(s.type), areas: s.areas, task: t.id, objective: s.objective });
       }
     // Extracts that share a place would print their names on top of each other.
     const named: Vec[] = [];
@@ -160,12 +160,17 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     g.clearLayers();
     for (const m of marks) {
       const color = COLORS[m.layer] ?? "#fff";
-      const other = def.layers.length > 0 && floorOf(def, m.p) !== floor;
+      const other = def.layers.length > 0 && !m.p.tall && floorOf(def, m.p) !== floor;
+      const drawn = m.glyph && GLYPHS[m.glyph as keyof typeof GLYPHS];
       const layer = m.glyph
-        ? L.marker(at(m.p), { icon: L.divIcon({ className: "mark", html: `<i style="--c:${color};opacity:${other ? 0.45 : 1}">${m.glyph}</i>${m.label ? `<b style="--c:${color}">${text(m.label)}</b>` : ""}`, iconSize: [20 * scale, 20 * scale] }) })
+        ? L.marker(at(m.p), { icon: L.divIcon({ className: "mark", html: `<i style="--c:${color};opacity:${other ? 0.45 : 1}">${drawn ? `<svg class="glyph" viewBox="0 0 16 16"><path d="${drawn}"/></svg>` : m.glyph}</i>${m.label ? `<b style="--c:${color}">${text(m.label)}</b>` : ""}`, iconSize: [20 * scale, 20 * scale] }) })
         : L.circleMarker(at(m.p), { radius: 3.5 * scale, color, weight: 1, fillOpacity: other ? 0.2 : 0.75, opacity: other ? 0.4 : 1 });
       layer.bindTooltip(`<b>${text(m.title)}</b>${m.more ? `<br>${text(m.more)}` : ""}`, { className: "tip" });
       layer.on("click", () => !calls.current.onDraw && calls.current.onTarget?.([{ ...m.p, label: m.title, task: m.task, objective: m.objective }]));
+      // An area lets the mouse through, as it can fill the whole screen. Its mark brings it out instead.
+      const faint = { fillOpacity: other ? 0.05 : 0.1, weight: 1.5, opacity: other ? 0.4 : 0.8 };
+      const areas = (m.areas ?? []).map((a) => L.polygon(a.map(at), { color, interactive: false, ...faint }).addTo(g));
+      if (areas.length) layer.on("mouseover", () => areas.forEach((a) => a.setStyle({ fillOpacity: 0.35, weight: 3, opacity: 1 }))).on("mouseout", () => areas.forEach((a) => a.setStyle(faint)));
       layer.addTo(g);
     }
   }, [marks, def, floor, scale]);
@@ -230,6 +235,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
       m.getTooltip()?.getElement()?.style.setProperty("color", color);
     });
     for (const t of target) L.circleMarker(at(t), { radius: 17, color: "#f2c14e", weight: 3, fill: false, interactive: false }).addTo(v.me);
+    for (const t of target[0]?.step ? target.slice(0, 1) : target) if (t.outline) L.polygon(t.outline.map(at), { color: "#f2c14e", weight: 3, fillOpacity: 0.12, interactive: false }).addTo(v.me);
     for (const t of target) if (t.step) L.marker(at(t), { interactive: false, icon: L.divIcon({ className: "step", html: String(t.step), iconSize: [18, 18], iconAnchor: [-6, 24] }) }).addTo(v.me);
     const dashed = (a: { x: number; z: number }, b: { x: number; z: number }, opacity = 1) => L.polyline([at(a), at(b)], { color: "#f2c14e", dashArray: "6 6", weight: 2, opacity, interactive: false }).addTo(v.me);
     // Parts on another floor are pale. The last bit, from where the known way ends to the target itself, is dashed.

@@ -8,7 +8,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 
 ## What it does
 
-- **Map**: your position after each in-game screenshot, task spots, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
+- **Map**: your position after each in-game screenshot, task spots with an icon for what to do there and the area where it counts, extracts with what they cost, bosses, spawns, locks, hazards, BTR stops, containers and loose loot. Floors can be switched.
 - **Guide me**: rings the spots of a task on the map and shows the way and the distance. On Customs, Factory, Interchange, Lighthouse, Shoreline and Woods the way leads around walls and buildings, up stairs, and past locked rooms and mines, and says which key a door needs. Other maps show a straight line. Where they have a drawing, ways can be switched on under Layers.
 - **Raids**: ranks the maps by what your accepted tasks can finish there, unlock and pay. Pick one to get a checklist and the shortest order of the stops up to an extract. Your first screenshot in every raid puts the stops into the best order from where you spawned, also without a plan. As a Scav you are led to the nearest Scav extract instead.
 - **Guides**: steps and pictures for a task from the Escape from Tarkov Wiki, matched to its objectives. They open when you click a task spot, in the plan, on the Tasks page, and over the minimap. A guide is downloaded when you open it or start a plan with its task, and then stays on your computer.

@@ -1,9 +1,8 @@
 import type { Extract, Game, GameMap, Task } from "./data";
-import type { Vec } from "./geo";
-import { bestTrader, coop, fleaPrice, nextTasks, open, packing, placesOf, ROUBLES, sameFaction, SWITCHED, taskMaps, type Docs, type Pack, type Status } from "./logic.ts";
+import { bestTrader, coop, fleaPrice, nextTasks, open, packing, placesOf, ROUBLES, sameFaction, SWITCHED, taskMaps, type Docs, type Pack, type Place, type Status } from "./logic.ts";
 
 /** One objective with a place on the map. Several places mean that any of them may be the right one. */
-export type Stop = { task: string; objective: string; label: string; text: string; at: Vec[] };
+export type Stop = { task: string; objective: string; label: string; text: string; at: Place[] };
 export type Plan = { map: string; skip: string[]; exit: string; packed: string[] };
 /** More stops than this do not fit into a raid, and every further one doubles the work of ordering them. */
 export const MOST = 12;

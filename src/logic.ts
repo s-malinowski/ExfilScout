@@ -381,10 +381,30 @@ export function nextTasks(tasks: Record<string, Task>, status: Record<string, St
 }
 
 export const open = (o: Objective, docs: Docs) => (docs.counts?.[o.id] ?? 0) < (o.count ?? 1);
-export const placesOf = (o: Objective, map?: string): Vec[] => [...(o.zones ?? []).filter((z) => z.map === map).map((z) => z.position), ...(o.possibleLocations ?? []).filter((l) => l.map === map).flatMap((l) => l.positions)];
+/** `outline`: the whole area that counts, where it is known. The point itself is its middle. `tall`: it reaches over several floors. */
+export type Place = Vec & { outline?: Vec[]; tall?: boolean };
+export const placesOf = (o: Objective, map?: string): Place[] => [...(o.zones ?? []).filter((z) => z.map === map).map((z) => (z.outline && z.outline.length > 2 ? { ...z.position, outline: z.outline, tall: (z.top ?? 0) - (z.bottom ?? 0) > 8 } : z.position)), ...(o.possibleLocations ?? []).filter((l) => l.map === map).flatMap((l) => l.positions)];
 /** Places on a map where a task still has something to do. */
 export const spots = (t: Task, map: string | undefined, docs: Docs) =>
   t.objectives.filter((o) => open(o, docs)).flatMap((o) => placesOf(o, map).map((p) => ({ ...p, label: t.name, task: t.id, objective: o.id })));
+
+export type Site = { p: Place; objective: string; type: string; text: string; areas: Vec[][] };
+/** The same places for the map, once each: what a task asks for in one place would lie on top of each other there. */
+export function sites(t: Task, map: string, docs: Docs): Site[] {
+  const out: Site[] = [];
+  for (const o of t.objectives) {
+    if (!open(o, docs)) continue;
+    for (const p of placesOf(o, map)) {
+      const areas = p.outline ? [p.outline] : [], same = out.find((s) => Math.hypot(s.p.x - p.x, s.p.y - p.y, s.p.z - p.z) < 3);
+      if (!same) { out.push({ p, objective: o.id, type: o.type, text: o.description, areas }); continue; }
+      // Getting there is part of whatever else there is to do.
+      if (same.type === "visit") same.type = o.type;
+      if (!same.text.split("\n").includes(o.description)) same.text += `\n${o.description}`;
+      same.areas.push(...areas);
+    }
+  }
+  return out;
+}
 
 export function taskMaps(t: Task): string[] {
   const ids = new Set<string>(t.map ? [t.map] : []);

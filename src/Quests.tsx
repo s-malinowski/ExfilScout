@@ -4,7 +4,7 @@ import type { Objective, Task } from "./data";
 import { GuideView } from "./Guide";
 import { chain, has, ROUBLES, spots, taskMaps, type Status } from "./logic";
 import { useStore } from "./state";
-import { Badge, Bar, Counter, Face, rub, STATUS, Tabs } from "./ui";
+import { Badge, Bar, Counter, Face, Glyph, rub, STATUS, Tabs, typeGlyph } from "./ui";
 
 export function Objectives({ task, onBuild }: { task: Task; onBuild?: (o: Objective) => void }) {
   const { docs, setCount } = useStore();
@@ -17,7 +17,7 @@ export function Objectives({ task, onBuild }: { task: Task; onBuild?: (o: Object
           <li key={o.id} className={done(o) >= max ? "done" : ""}>
             {max > 1 ? <Counter label={o.description} value={done(o)} max={max} onChange={(n) => setCount(o.id, n)} />
               : <input type="checkbox" aria-label={o.description} checked={done(o) >= 1} onChange={(e) => setCount(o.id, e.target.checked ? 1 : 0)} />}
-            <span>{o.description}{o.optional && <em> (optional)</em>}{o.foundInRaid && <em> (found in raid)</em>}{onBuild && o.type === "buildWeapon" && <button className="link" onClick={() => onBuild(o)}>Build it for me</button>}</span>
+            <span><Glyph n={typeGlyph(o.type)} />{o.description}{o.optional && <em> (optional)</em>}{o.foundInRaid && <em> (found in raid)</em>}{onBuild && o.type === "buildWeapon" && <button className="link" onClick={() => onBuild(o)}>Build it for me</button>}</span>
           </li>
         );
       })}

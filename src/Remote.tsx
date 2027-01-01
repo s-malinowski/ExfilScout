@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { bearing, distance, floorOf, mapFor, zoomFor } from "./geo";
 import { usePicture } from "./guides";
 import { useNow } from "./Hideout";
@@ -102,13 +102,14 @@ function Compass({ snap }: { snap: Snap }) {
   const width = Math.min(window.innerWidth, window.innerHeight - 40);
   if (!def || !me) return <div className="compass"><output>{snap.idle ? "The compass appears here during raids. Hold Alt and drag to move it." : "Press your screenshot key to see your position"}</output></div>;
   const floor = goal && floorOf(def, goal);
-  const lift = goal && floor !== floorOf(def, me) && goal.y ? (goal.y > me.y ? " ▲ " : " ▼ ") + (floor ?? def.layerLabel ?? "Ground floor") : "";
+  const lift = goal && !goal.tall && floor !== floorOf(def, me) && goal.y ? (goal.y > me.y ? " ▲ " : " ▼ ") + (floor ?? def.layerLabel ?? "Ground floor") : "";
+  const turn = me.yaw + def.coordinateRotation;
   return (
     <div className="compass">
       <output>{goal ? `${goal.step ? `${goal.step}. ` : ""}${goal.label}: ${Math.round(route ? route.length + route.rest : distance(me, goal))} m${lift}${target.length > 1 && !goal.step ? `, ${target.length} spots` : ""}` : "No target"}</output>
       {route?.notes[0] && <output className="warn">{route.notes[0]}</output>}
       <div className="dial" style={{ transform: `scale(${overlay.scale})`, transformOrigin: "top" }}>
-        <div className="turn" style={{ transform: `rotate(${-(me.yaw + def.coordinateRotation)}deg)` }}><MapView snap={snap} follow still={{ zoom: zoomFor(def, overlay.range, width / 2) }} /></div>
+        <div className="turn" style={{ transform: `rotate(${-turn}deg)`, "--up": `${turn}deg` } as CSSProperties}><MapView snap={snap} follow still={{ zoom: zoomFor(def, overlay.range, width / 2) }} /></div>
         {ahead && <div className="needle" style={{ transform: `rotate(${bearing(me, { ...ahead, y: 0 }) - me.yaw}deg)` }} />}
       </div>
     </div>

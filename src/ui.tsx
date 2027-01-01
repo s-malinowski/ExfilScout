@@ -19,13 +19,23 @@ export const Counter = ({ value, max, onChange, label }: { value: number; max?: 
     <button aria-label="More" disabled={max !== undefined && value >= max} onClick={() => onChange(value + 1)}>+</button>
   </span>
 );
-const GLYPHS = {
+export const GLYPHS = {
   shield: "M8 1.8 13.2 3.6V8c0 3-2.2 5.2-5.2 6.4C5 13.2 2.8 11 2.8 8V3.6Z", drop: "M8 1.8c2.6 3.3 4.1 5.6 4.1 7.8a4.1 4.1 0 0 1-8.2 0C3.9 7.400 5.400 5.100 8 1.8Z", cart: "M1.500 2.500h2l1.700 7.500h7l1.500-5.300H4.200M6 13.200h.01M11.500 13.200h.01",
   eye: "M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8ZM8 6.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Z", hidden: "M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8ZM3 13.500 13 2.500",
   aim: "M8 3.200a4.800 4.800 0 1 0 0 9.600 4.800 4.800 0 0 0 0-9.600ZM8 1v4M8 11v4M1 8h4M11 8h4",
   pin: "M5.500 2h5M6.500 2v4.500L4 9.500h8L9.500 6.500V2M8 9.500V14", update: "M8 2v8M4.700 6.900 8 10.200l3.300-3.300M3 13.500h10",
   lock: "M3.500 7.200h9v6.300h-9ZM5.300 7.200V5a2.700 2.700 0 0 1 5.400 0v2.200", auto: "M2 13V5.500L3.300 3l1.300 2.500V13ZM6.700 13V5.500L8 3l1.300 2.500V13ZM11.400 13V5.500L12.700 3 14 5.500V13Z", silencer: "M1.500 5.500h9.500v5H1.500ZM11 7h3.500v2H11M4.500 5.500v5M7.500 5.500v5",
+  flag: "M4 14.500V2h8.500L10 5.300l2.500 3.300H4", find: "M6.800 2.200a4.600 4.600 0 1 0 0 9.200 4.600 4.600 0 0 0 0-9.200ZM10.200 10.200 14 14", stash: "M8 1.800v7.400M5 6.400l3 3 3-3M2.200 9v5h11.600V9",
+  beacon: "M8 7.500v7M8 7.200v.1M5.400 10a3.700 3.700 0 1 1 5.200 0M3.200 12a6.600 6.600 0 1 1 9.600 0", kill: "M8 1.800a5.200 5.200 0 0 0-3.200 9.300V14h6.400v-2.900A5.200 5.200 0 0 0 8 1.800ZM5.300 7.300a.8.8 0 1 0 1.600 0 .8.8 0 1 0-1.600 0ZM9.100 7.300a.8.8 0 1 0 1.600 0 .8.8 0 1 0-1.600 0ZM8 14v-2",
+  flare: "M8 1.500v3.200M8 11.300v3.200M1.500 8h3.200M11.300 8h3.200M3.400 3.400l2.200 2.200M10.400 10.400l2.200 2.200M12.600 3.400l-2.200 2.200M5.600 10.400l-2.200 2.200", give: "M2.300 4.800 8 2l5.700 2.800v6.400L8 14l-5.700-2.800ZM2.300 4.800 8 7.600l5.700-2.800M8 7.600V14",
+  exit: "M7 2.200H2.800v11.600H7M6.500 8H14M11 5l3 3-3 3", gun: "M1.800 4.200h12.400v3.200H8.600l-1 2.600H5.900l-1 3.800H2.300l1.400-6.400H1.800Z", star: "M8 1.800l1.900 4 4.300.5-3.200 3 .9 4.300L8 11.400l-3.900 2.200.9-4.300-3.200-3 4.300-.5Z",
 };
+/** The picture for every type of objective, the same on the map and in the lists. */
+const TYPES: Record<string, keyof typeof GLYPHS> = {
+  visit: "flag", findQuestItem: "find", findItem: "find", plantItem: "stash", plantQuestItem: "stash", mark: "beacon", shoot: "kill", useItem: "flare",
+  giveItem: "give", giveQuestItem: "give", sellItem: "give", extract: "exit", buildWeapon: "gun",
+};
+export const typeGlyph = (type: string) => TYPES[type] ?? "star";
 /** A small picture that stands in for words. What it belongs to carries the name or title. */
 export const Glyph = ({ n }: { n: keyof typeof GLYPHS }) => <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={GLYPHS[n]} /></svg>;
 /** Longer explanations wait behind a question mark, for the mouse and the keyboard. */

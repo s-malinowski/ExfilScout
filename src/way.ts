@@ -121,7 +121,7 @@ export async function arrange(map: GameMap, nav: Nav, goals: Stop[], exits: Targ
     const from = start ? [0, ...way] : way;
     return { targets: way.map((i) => places[i] as Target), legs: from.slice(1).map((p, i) => distance(places[from[i]], places[p])) };
   };
-  const all = goals.map((g) => g.at.map((p): Target => ({ x: p.x, y: p.y, z: p.z, label: g.label, task: g.task, objective: g.objective })));
+  const all = goals.map((g) => g.at.map((p): Target => ({ ...p, label: g.label, task: g.task, objective: g.objective })));
   // Distances on foot take a moment each, so among several possible places of one objective the straight distance decides.
   let best = await run([...all, exits], (p) => p.map((a) => p.map((b) => distance(a, b))));
   let problem: string | undefined;
