@@ -37,6 +37,8 @@ const useApp = () => {
     return { ...all, [map]: remove ? here : [...here, p].slice(-3) };
   }), [map]);
   const [squad, setSquad] = useState<Mate[]>([]);
+  /** How the squad connection is doing: nothing until the first answer. `own` is the code of a squad hosted here. */
+  const [link, setLink] = useState<{ own?: string; problem?: string }>();
 
   const guard = useCallback(async <T,>(work: Promise<T>): Promise<T | undefined> => {
     try {
@@ -97,12 +99,12 @@ const useApp = () => {
 
   // Runs again once game data arrives, so a raid already in progress opens its map too.
   const place = now?.place?.toLowerCase();
+  const found = useMemo(() => (place && game ? Object.values(game.maps).find((m) => m.nameId.toLowerCase() === place || m.scenePath?.toLowerCase() === place)?.normalizedName : undefined), [place, game]);
   useEffect(() => {
-    const found = place && game && Object.values(game.maps).find((m) => m.nameId.toLowerCase() === place || m.scenePath?.toLowerCase() === place);
     if (!found) return;
     // Targets belong to the map they were set on.
-    if (found.normalizedName !== map) setTarget([]);
-    setMap(found.normalizedName);
+    if (found !== map) setTarget([]);
+    setMap(found);
     setSeen(undefined);
   }, [place, now?.raid, game]);
 
@@ -119,7 +121,7 @@ const useApp = () => {
   const setQuest = (quest: string, state: string | null) => guard(invoke("set_quest", { profile: id, id: quest, state }).then(reload));
   const setSetting = (key: string, value: unknown) => guard(invoke("set_setting", { key, value }).then(refresh));
 
-  return { boot, names, readable, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, scav: now?.scav ?? undefined, target, setTarget, pins, pin, squad, setSquad, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
+  return { boot, names, readable, profile, wanted, openTask, ...progress, docs, game, status, map, setMap, position, unplaced: !!now?.unplaced, known: !!now, inRaid: !!now?.raid, scav: now?.scav ?? undefined, target, setTarget, pins, pin, raidMap: now?.raid || position ? found : undefined, squad, setSquad, link, setLink, seen, setSeen, raidStart, problem, setProblem, guard, refresh, reload, loadData, setDoc, setCount, setQuest, setSetting };
 };
 
 const Ctx = createContext<ReturnType<typeof useApp> | null>(null);

@@ -28,6 +28,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 - **Keys**: every key with the doors it opens, the tasks that need it, its price, and whether you have it.
 - **Raid results**: after a raid, one click says whether you survived. Stats show how often you do, also for each map, with Scav raids counted apart.
 - **Game language**: the interface is in English. Names from the game can be in eleven languages, so the app and the price check match your game.
+- **Squad**: on the Raids page one player hosts and sends the code to the others, up to ten on the same home network. You see each other on the map, with the age of the position, who needs an item, and which tasks you share on a map.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
 
 ![A gun in the builder with its parts, the best build for less recoil and the price ladder](docs/guns.png)
@@ -42,7 +43,7 @@ ExfilScout reads the log files and screenshots the game writes to disk. The pric
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
-The app downloads game data from json.tarkov.dev and maps from tarkov.dev, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer.
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer. Only while you are in a squad, your name, position, active tasks and needed items go to its members, straight over your network without a server and without encryption.
 
 ## First run
 

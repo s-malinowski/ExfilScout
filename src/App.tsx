@@ -18,6 +18,7 @@ import { Objectives, Quests, StateSelect } from "./Quests";
 import { Raids } from "./Raids";
 import { MODE_NAMES, Settings } from "./Settings";
 import { Setup } from "./Setup";
+import { useSquad } from "./Squad";
 import { Outcome, Stats } from "./Stats";
 import { useStore } from "./state";
 import { Traders } from "./Traders";
@@ -182,6 +183,7 @@ export function App() {
   const { snap, prefs, refused, nav } = useLive();
   const update = useUpdate();
   useAlerts();
+  useSquad();
   useEffect(() => { if (wanted) setPage("quests"); }, [wanted]);
   const onBuild = (o: Objective) => (setDoc("build", buildFor(o)), setPage("guns"));
   return (

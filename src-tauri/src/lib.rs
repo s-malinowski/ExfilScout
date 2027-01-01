@@ -175,10 +175,25 @@ fn snapshot(live: Live) -> Option<Value> {
     live.snapshot.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
+fn assets(app: &AppHandle) -> net::Asset {
+    let files = app.asset_resolver();
+    Box::new(move |name| files.get(name.into()).map(|a| (a.bytes, a.mime_type)))
+}
+
 #[tauri::command(async)]
 fn share(app: AppHandle, live: Live) -> Res<String> {
-    let files = app.asset_resolver();
-    net::start(&live, net::PORT, Box::new(move |name| files.get(name.into()).map(|a| (a.bytes, a.mime_type))))
+    net::start(&live, net::PORT, assets(&app))
+}
+
+/// Opens the squad this app hosts, or keeps it open, and returns the code for the others.
+#[tauri::command(async)]
+fn squad_host(app: AppHandle, live: Live, key: String) -> Res<String> {
+    net::host(&live, net::PORT, assets(&app), &key)
+}
+
+#[tauri::command]
+fn squad_leave(live: Live) {
+    live.leave();
 }
 
 /// Without a code this app is the host, so no request leaves the computer.
@@ -430,7 +445,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, now, progress, set_quest, set_doc, set_setting, hide_raid, create_profile, rename_profile, delete_profile,
-            export_profile, import_profile, import_logs, clean_shots, load_data, open_url, publish, snapshot, share, squad_sync, set_hover, set_names, save_png, notify, check_update, prepare_update, install_update,
+            export_profile, import_profile, import_logs, clean_shots, load_data, open_url, publish, snapshot, share, squad_host, squad_leave, squad_sync, set_hover, set_names, save_png, notify, check_update, prepare_update, install_update,
             windows::toggle_window, windows::show_item, windows::show_marks, windows::marks_state, windows::lock_windows, windows::set_hotkeys
         ])
         .run(context)

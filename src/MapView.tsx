@@ -25,11 +25,12 @@ export const COLORS: Record<string, string> = {
 export type Target = Vec & { label: string; task?: string; objective?: string; step?: number; open?: boolean };
 /** One picture and the text for the current goal, as the overlay shows it. */
 export type Shown = { title: string; text: string; needs: string[]; steps: string[]; shot?: Shot; n: number; of: number; note?: string };
-export type Mate = { id: string; name: string; map: string; position?: Position; active: string[]; needs: string[] };
+export type Mate = { id: string; name: string; map: string; position?: Position; /** Of the position, in minutes. */ age: number; active: string[]; needs: string[] };
 export type Overlay = { opacity: number; range: number; scale: number };
 export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; /** When the raid time runs out, in ms. */ ends?: number; route?: Route; guide?: Shown };
 export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
-const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];
+/** Colours of the squad, in the order of its members. */
+export const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];
 
 /** Where the way leads now: the next step of a plan, the target the way on foot chose, or the nearest one. */
 export const goalOf = ({ position: me, target, route }: Pick<Snap, "position" | "target" | "route">): Target | undefined =>
@@ -217,7 +218,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
       if (tip) m.bindTooltip(text(tip), { permanent: true, direction: "bottom", offset: [0, 12], className: "tip" });
       m.addTo(v.me);
     };
-    squad.forEach((s, i) => s.position && mapFor(s.map) === def && arrow(s.position, MATES[i % MATES.length], `${s.name}, ${floorOf(def, s.position) ?? def.layerLabel ?? "Ground floor"}`));
+    squad.forEach((s, i) => s.position && mapFor(s.map) === def && arrow(s.position, MATES[i % MATES.length], [s.name, s.age && `${s.age} min`, floorOf(def, s.position) ?? (def.layers.length > 0 && (def.layerLabel ?? "Ground floor"))].filter(Boolean).join(", ")));
     for (const t of target) L.circleMarker(at(t), { radius: 17, color: "#f2c14e", weight: 3, fill: false, interactive: false }).addTo(v.me);
     for (const t of target) if (t.step) L.marker(at(t), { interactive: false, icon: L.divIcon({ className: "step", html: String(t.step), iconSize: [18, 18], iconAnchor: [-6, 24] }) }).addTo(v.me);
     const dashed = (a: { x: number; z: number }, b: { x: number; z: number }, opacity = 1) => L.polyline([at(a), at(b)], { color: "#f2c14e", dashArray: "6 6", weight: 2, opacity, interactive: false }).addTo(v.me);

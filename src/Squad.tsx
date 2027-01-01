@@ -1,30 +1,71 @@
 import { invoke } from "@tauri-apps/api/core";
 import QRCode from "qrcode";
-import { useEffect, useMemo, useState } from "react";
-import { needs, taskMaps } from "./logic";
-import type { Mate } from "./MapView";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { needs } from "./logic";
+import { MATES, type Mate } from "./MapView";
+import { mates } from "./mates";
 import { useStore } from "./state";
+import { Copy, Info } from "./ui";
 
-export type SquadSetup = { name: string; id: string; code: string; on: boolean };
+/** `key` belongs to the host and `code` to everyone else: a host has no code to join with. */
+type Setup = { name: string; id: string; key: string; code: string; on: boolean };
+const setupOf = (settings?: Record<string, unknown>): Setup => {
+  const s = { name: "", id: "", key: "", code: "", on: false, ...(settings?.squad as Partial<Setup> | undefined) };
+  return { ...s, on: s.on && !!(s.code || s.key) };
+};
 
 /** Keeps the squad in step while it is switched on. Mounted once, in the main window. */
 export function useSquad() {
-  const { boot, game, status, docs, map, position, setSquad, setProblem } = useStore();
-  const setup = boot?.settings.squad as SquadSetup | undefined;
+  const { boot, game, status, docs, raidMap, position, setSquad, setLink } = useStore();
+  const saved = JSON.stringify(setupOf(boot?.settings));
+  const setup = useMemo(() => JSON.parse(saved) as Setup, [saved]);
+  // A position comes only with a screenshot, so the others are told how old it is.
+  const spot = JSON.stringify(position ?? null), taken = useRef({ spot, at: 0 });
+  if (taken.current.spot !== spot) taken.current = { spot, at: Date.now() };
   const me = useMemo(() => {
-    if (!setup?.on || !game) return null;
+    if (!setup.on || !game) return null;
     const active = Object.keys(status).filter((t) => status[t] === "active");
     const items = [...new Set(needs(game, status, docs).filter((n) => n.active).flatMap((n) => n.item))];
-    return { id: setup.id, name: setup.name.slice(0, 24), map, position, active, needs: items } satisfies Mate;
-  }, [setup, game, status, docs, map, position]);
+    // The map of the raid, not the one that is open to read.
+    return { id: setup.id, name: setup.name, map: raidMap ?? "", position: raidMap ? position : undefined, active, needs: items };
+  }, [setup, game, status, docs, raidMap, position]);
+  const latest = useRef(me);
+  latest.current = me;
+  const { code, key, on } = setup;
+
   useEffect(() => {
-    if (!me) return setSquad([]);
-    let live = true;
-    const sync = () => invoke<Mate[]>("squad_sync", { code: setup!.code || null, me }).then((m) => live && setSquad(m.filter((x) => x && typeof x.name === "string" && Array.isArray(x.active) && Array.isArray(x.needs))), (e) => live && setProblem(String(e)));
+    if (!on) return;
+    let live = true, missed = 0, timer = 0;
+    const sync = async () => {
+      // While the game data loads, as after a change of profile, there is nothing to tell yet.
+      if (latest.current) try {
+        // Asking every time also opens the squad again after a restart, and follows a new address of this PC.
+        const own = code ? undefined : await invoke<string>("squad_host", { key });
+        if (!live) return void (own && invoke("squad_leave"));
+        const age = Math.floor((Date.now() - taken.current.at) / 60_000);
+        const list = mates(await invoke<unknown>("squad_sync", { code: code || null, me: { ...latest.current, age } }));
+        if (!live) return;
+        missed = 0;
+        // The same answer must not make the map and the ranking work again.
+        setSquad((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list));
+        setLink((old) => (old?.own === own && !old?.problem && old ? old : { own }));
+      } catch (e) {
+        if (!live) return;
+        // One lost answer is no reason to take everyone off the map.
+        if (++missed === 3) setSquad([]);
+        setLink((old) => (old?.problem === String(e) ? old : { problem: String(e) }));
+      }
+      if (live) timer = window.setTimeout(sync, 3000);
+    };
     void sync();
-    const t = setInterval(sync, 3000);
-    return () => { live = false; clearInterval(t); };
-  }, [me, setup?.code, setSquad, setProblem]);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      setSquad([]);
+      setLink(undefined);
+      if (!code) void invoke("squad_leave");
+    };
+  }, [on, code, key, setSquad, setLink]);
 }
 
 /** Link and QR code that open the live map on a phone. */
@@ -43,50 +84,35 @@ export function PhoneLink() {
   </>;
 }
 
-// ponytail: the Squad page is switched off for now; to bring it back add it to PAGES in App.tsx and call useSquad() in App.
-export function Squad() {
-  const { boot, game, status, squad, setSetting, guard } = useStore();
-  const setup: SquadSetup = { name: "", id: "", code: "", on: false, ...(boot?.settings.squad as Partial<SquadSetup> | undefined) };
+/** The colour a squad member has on the map. */
+export const Dot = ({ mate }: { mate: Mate }) => {
+  const { squad } = useStore();
+  return <i className="dot" style={{ background: MATES[squad.findIndex((m) => m.id === mate.id) % MATES.length] }} />;
+};
+
+/** Host or join a squad, and who is in it. */
+export function SquadTile() {
+  const { boot, game, squad, link, setSetting } = useStore();
+  const setup = setupOf(boot?.settings);
   const [name, setName] = useState(setup.name);
   const [code, setCode] = useState(setup.code);
-  const [link, setLink] = useState("");
-  const [pin, setPin] = useState("");
-  if (!game) return null;
-  const share = async () => {
-    const address = await guard(invoke<string>("share"));
-    if (!address) return;
-    setLink(address);
-  };
-  const save = (s: Partial<SquadSetup>) => setSetting("squad", { ...setup, name, id: setup.id || crypto.randomUUID(), ...s });
-  const people = [{ id: "me", name: name || "You", active: Object.keys(status).filter((t) => status[t] === "active") }, ...squad];
-  const plan = Object.values(game.maps)
-    .map((m) => ({ m, rows: people.map((p) => ({ p, tasks: p.active.map((t) => game.tasks[t]).filter((t) => t && taskMaps(t).includes(m.id)) })) }))
-    .map((x) => ({ ...x, players: x.rows.filter((r) => r.tasks.length).length, total: x.rows.reduce((s, r) => s + r.tasks.length, 0) }))
-    .filter((x) => x.total && (!pin || x.rows.some((r) => r.tasks.some((t) => t.id === pin))))
-    .sort((a, b) => b.players - a.players || b.total - a.total);
-  const all = [...new Set(people.flatMap((p) => p.active))].map((t) => game.tasks[t]).filter(Boolean);
+  const save = (s: Partial<Setup>) => void setSetting("squad", { ...setup, name: name.trim(), id: setup.id || crypto.randomUUID(), ...s });
+  const place = (m: Mate) => Object.values(game?.maps ?? {}).find((x) => x.normalizedName === m.map)?.name;
   return (
-    <section className="page">
-      <div className="split even">
-        <div className="tile">
-          <h2>Phone or tablet map</h2>
-          <PhoneLink />
+    <div className="tile squad">
+      <h2>Squad <Info text="One player hosts and sends the code to the others on the same home network. Windows may ask the host once to allow access. The squad sees your name, your position, your active tasks and the items you need. The code works until the host leaves." /></h2>
+      {setup.on ? <>
+        <div className="field">
+          {link?.own && <Copy label="Copy code" title="Send it to your squad" text={() => link.own!} />}
+          <button onClick={() => save({ on: false, name: setup.name })}>Leave</button>
+          <small role="status" className={link?.problem ? "minus" : ""}>{link?.problem ?? (!link ? "Connecting…" : setup.code ? "Joined" : "Hosting")}</small>
         </div>
-        <div className="tile">
-          <h2>Squad</h2>
-          <p>One player hosts and sends the code to the others. Outside your home network, use a private network such as Tailscale or Radmin VPN.</p>
-          <div className="field"><label>Your name <input maxLength={24} value={name} onChange={(e) => setName(e.target.value)} /></label></div>
-          {setup.on ? <><p>{setup.code ? "You joined a squad." : "You are hosting."} Squadmates online: {squad.length}</p><button onClick={() => void save({ on: false })}>Leave squad</button></> : <>
-            <button disabled={!name.trim()} onClick={() => void share().then(() => save({ on: true, code: "" }))}>Host a squad</button>
-            <div className="field"><input placeholder="Squad code" value={code} onChange={(e) => setCode(e.target.value)} /><button disabled={!name.trim() || !code.trim()} onClick={() => void save({ on: true, code: code.trim() })}>Join</button></div></>}
-          {setup.on && !setup.code && (link ? <p>Squad code: <code>{link}</code></p> : <button onClick={() => void share()}>Show squad code</button>)}
-          <ul>{squad.map((m) => <li key={m.id}>{m.name}, {Object.values(game.maps).find((x) => x.normalizedName === m.map)?.name}</li>)}</ul>
-        </div>
-      </div>
-      <h2>Raid planner</h2>
-      <label>Must include <select value={pin} onChange={(e) => setPin(e.target.value)}><option value="">Any task</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-      {!plan.length && <p className="empty">No active tasks tied to a map yet.</p>}
-      <div className="tiles">{plan.map(({ m, rows, players, total }) => <div key={m.id} className="tile"><small>{players} of {people.length} players, {total} tasks</small><strong>{m.name}</strong>{rows.filter((r) => r.tasks.length).map((r) => <div key={r.p.id}><b>{r.p.name}</b><ul>{r.tasks.map((t) => <li key={t.id}>{t.name}</li>)}</ul></div>)}</div>)}</div>
-    </section>
+        {squad.length > 0 ? <ul>{squad.map((m) => <li key={m.id}><Dot mate={m} /><b>{m.name}</b><small>{place(m)}</small></li>)}</ul> : link && !link.problem && <small>Nobody else yet</small>}
+      </> : <>
+        <div className="field"><input aria-label="Your name" placeholder="Your name" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
+          <button disabled={!name.trim()} title={name.trim() ? undefined : "Enter your name first"} onClick={() => save({ on: true, code: "", key: crypto.randomUUID().replaceAll("-", "") })}>Host</button></div>
+        <form className="field" onSubmit={(e) => (e.preventDefault(), save({ on: true, code: code.trim() }))}><input aria-label="Squad code" placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} /><button disabled={!name.trim() || !code.trim()}>Join</button></form>
+      </>}
+    </div>
   );
 }

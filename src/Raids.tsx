@@ -5,6 +5,8 @@ import { guides, titleOf } from "./guides";
 import { toll } from "./logic";
 import type { Target } from "./MapView";
 import { exits, kit, MOST, outline, PAID, rankMaps, type Plan } from "./raid";
+import { together } from "./mates";
+import { Dot, SquadTile } from "./Squad";
 import { useStore } from "./state";
 import { Face, Icon, Info } from "./ui";
 import { arrange, navOf } from "./way";
@@ -32,9 +34,10 @@ export function Raids({ onMap }: { onMap: () => void }) {
     return () => void (live = false);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!game) return null;
-  if (!map || !all) return <section className="page"><p className="empty">No active tasks. Import your logs in Settings.</p></section>;
+  if (!map || !all) return <section className="page"><SquadTile /><p className="empty">No active tasks. Import your logs in Settings.</p></section>;
   const flip = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
   const ways = exits(map), last = route?.targets[route.targets.length - 1], exit = ways.find((e) => last && e.name === last.label && distance(e.position, last) < 1);
+  const friends = together(game, squad, status, map);
   const pack = kit(game, status, docs, map, all.tasks.map((t) => t.id), all.exit ?? exit);
   const name = (ids: string[]) => `${game.items[ids[0]]?.name ?? "Unknown item"}${ids.length > 1 ? ` or ${ids.length - 1} other${ids.length > 2 ? "s" : ""}` : ""}`;
   const things = [
@@ -54,6 +57,7 @@ export function Raids({ onMap }: { onMap: () => void }) {
   return (
     <section className="page split plan">
       <div>
+        <SquadTile />
         <ul className="list">{choices.map((c, i) => (
           <li key={c.map.id}><button className="pick" aria-pressed={c === choice} onClick={() => save({ map: c.map.id, skip: [], exit: "", packed: [] })}>
             <b className="rank">{i + 1}</b><span>{c.map.name}<small>{c.reasons.join(" · ")}</small>{c.warnings.map((w) => <small key={w} className="minus">{w}</small>)}</span>
@@ -62,9 +66,11 @@ export function Raids({ onMap }: { onMap: () => void }) {
       </div>
       <aside>
         <header className="who"><div><h2>{map.name}</h2><small>{map.raidDuration} min raid, {map.players} players</small></div><button className="main" disabled={!route} onClick={go}>Start</button></header>
-        <h4>Tasks</h4>
+        {choice.ready.length > 0 && <h4>Tasks</h4>}
         <ul className="uses">{choice.ready.map((t) => <li key={t.id}><label><input type="checkbox" checked={!plan.skip.includes(t.id)} onChange={() => save({ skip: flip(plan.skip, t.id) })} /><Face trader={game.traders[t.trader]} size={24} />{t.name}</label></li>)}</ul>
         {choice.accept.length > 0 && <p>Accept first: {choice.accept.map((t) => `${t.name} (${game.traders[t.trader]?.name})`).join(", ")}</p>}
+        {friends.length > 0 && <><h4>Squad <Info text="Their active tasks on this map. The marked ones you have too." /></h4>
+          <ul className="uses">{friends.map(({ mate, tasks }) => <li key={mate.id} className="mate"><Dot mate={mate} /><span><b>{mate.name}</b>{tasks.map(({ task, shared }) => <small key={task.id} className={shared ? "shared" : ""} title={shared ? "You have this task too" : undefined}>{shared && "✓ "}{task.name}</small>)}</span></li>)}</ul></>}
         <h4>Way out <Info text="The app cannot know which extracts you get. Check them at the start of the raid." /></h4>
         <select aria-label="Way out" value={plan.exit} onChange={(e) => save({ exit: e.target.value })}><option value="">Nearest free one</option><option value={PAID}>Nearest, paid too</option>{[...new Set(ways.map((e) => e.name))].map((n) => { const cost = toll(ways.find((e) => e.name === n)!, game.items); return <option key={n} value={n}>{n}{cost ? `, ${cost.full}` : ""}</option>; })}</select>
         <h4>Order{route && <small title={`${route.onFoot ? "On foot" : "In straight lines"}, ${start ? "from where you are" : "from the first stop"}`}> {Math.round(total).toLocaleString("en-GB")} m{!route.onFoot && " straight"}</small>}</h4>

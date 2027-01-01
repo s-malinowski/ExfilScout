@@ -69,7 +69,7 @@ export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs,
       ].filter((r) => typeof r === "string"),
       warnings: map.accessKeys?.length ? [`Needs ${game.items[map.accessKeys[0]]?.name ?? "a key"} to enter`] : [],
     };
-  }).filter((c) => c.ready.length || c.accept.length).sort((a, b) => b.score - a.score || a.map.name.localeCompare(b.map.name));
+  }).filter((c) => c.score).sort((a, b) => b.score - a.score || a.map.name.localeCompare(b.map.name));
   // Night Factory and the like offer the same tasks as the basic map.
   const same = (c: Choice) => [...c.ready, ...c.accept].map((t) => t.id).sort().join();
   return rows.filter((c, i) => !rows.some((o, j) => j < i && same(o) === same(c) && (o.map.normalizedName.includes(c.map.normalizedName) || c.map.normalizedName.includes(o.map.normalizedName))));

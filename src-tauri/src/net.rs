@@ -1,5 +1,5 @@
 //! Optional sharing on the local network: a read-only live map for a phone, and squad positions.
-//! Off until the user starts it. Every API call needs the random key from the link.
+//! Off until the user starts it. Every API call needs a random key: the phone's only reads the map, the squad's only joins the squad.
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -10,6 +10,8 @@ use std::{
 };
 
 pub const PORT: u16 = 17870;
+/// Tests stay on this computer, so Windows does not ask to let every new build through its firewall.
+const BIND: &str = if cfg!(test) { "127.0.0.1" } else { "0.0.0.0" };
 const MAX_BODY: usize = 256 * 1024;
 const MAX_SQUAD: usize = 10;
 
@@ -18,6 +20,9 @@ pub struct Live {
     pub snapshot: Mutex<Option<Value>>,
     squad: Mutex<HashMap<String, (Instant, Value)>>,
     key: OnceLock<String>,
+    /// Set while this app hosts a squad.
+    squad_key: Mutex<Option<String>>,
+    listening: Mutex<bool>,
     busy: AtomicUsize,
 }
 
@@ -35,15 +40,41 @@ impl Live {
         squad.insert(id.clone(), (Instant::now(), me));
         Ok(squad.iter().filter(|(k, _)| **k != id).map(|(_, v)| v.1.clone()).collect())
     }
+
+    /// Closes the hosted squad: its code stops working and everyone is forgotten.
+    pub fn leave(&self) {
+        *self.squad_key.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.squad.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    }
 }
 
-/// Starts the server once and returns `address/key`.
+/// Opens the live map for a phone and returns `address/key`. The key lasts until the app closes.
 pub fn start(live: &Arc<Live>, port: u16, assets: Asset) -> Result<String, String> {
+    listen(live, port, assets)?;
     if live.key.get().is_none() {
-        let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| format!("Port {port} is not available: {e}"))?;
         let mut raw = [0u8; 16];
         getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
         let _ = live.key.set(raw.iter().map(|b| format!("{b:02x}")).collect());
+    }
+    Ok(format!("{}:{port}/{}", local_ip(), live.key.get().unwrap()))
+}
+
+/// Opens the squad and returns its code. The caller keeps the key, so the code outlives a restart.
+pub fn host(live: &Arc<Live>, port: u16, assets: Asset, key: &str) -> Result<String, String> {
+    if key.len() < 32 || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("The squad key is too weak".into());
+    }
+    listen(live, port, assets)?;
+    *live.squad_key.lock().unwrap_or_else(|p| p.into_inner()) = Some(key.into());
+    Ok(format!("{}:{port}/{key}", local_ip()))
+}
+
+/// Starts the server once.
+fn listen(live: &Arc<Live>, port: u16, assets: Asset) -> Result<(), String> {
+    let mut listening = live.listening.lock().unwrap_or_else(|p| p.into_inner());
+    if !*listening {
+        let listener = TcpListener::bind((BIND, port)).map_err(|e| format!("Port {port} is not available: {e}"))?;
+        *listening = true;
         let (live, assets) = (live.clone(), Arc::new(assets));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -59,7 +90,7 @@ pub fn start(live: &Arc<Live>, port: u16, assets: Asset) -> Result<String, Strin
             }
         });
     }
-    Ok(format!("{}:{port}/{}", local_ip(), live.key.get().unwrap()))
+    Ok(())
 }
 
 /// The address other devices on the network can reach. Connecting a UDP socket sends nothing.
@@ -94,7 +125,8 @@ fn serve(stream: TcpStream, live: &Live, assets: &Asset) -> std::io::Result<()> 
         out.write_all(body)
     };
     if let Some(call) = path.strip_prefix("/api/") {
-        if live.key.get() != Some(&key) {
+        let squad = live.squad_key.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        if (if call == "squad" { squad.as_ref() } else { live.key.get() }) != Some(&key) {
             return reply(&mut out, "403 Forbidden", "application/json", b"\"Wrong key\"");
         }
         let answer = match (method, call) {
@@ -118,10 +150,10 @@ fn serve(stream: TcpStream, live: &Live, assets: &Asset) -> std::io::Result<()> 
 
 /// Sends this player to a squad host and returns the others. `code` is `address:port/key`.
 pub fn sync(code: &str, me: &Value) -> Result<Vec<Value>, String> {
-    let (host, key) = code.trim().trim_start_matches("http://").split_once('/').ok_or("The squad code should look like 192.168.0.10:17870/key")?;
+    let (host, key) = code.trim().trim_start_matches("http://").split_once('/').ok_or("Wrong code")?;
     let plain = |s: &str, extra: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c));
     if !plain(host, ".:-[]") || !plain(key, "") {
-        return Err("The squad code should look like 192.168.0.10:17870/key".into());
+        return Err("Wrong code".into());
     }
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).redirects(0).build();
     match agent.post(&format!("http://{host}/api/squad")).set("X-Key", key).send_json(me) {
@@ -129,8 +161,9 @@ pub fn sync(code: &str, me: &Value) -> Result<Vec<Value>, String> {
             let list: Vec<Value> = serde_json::from_reader(r.into_reader().take((MAX_BODY * MAX_SQUAD) as u64)).map_err(|e| e.to_string())?;
             Ok(list.into_iter().take(MAX_SQUAD).collect())
         }
+        Err(ureq::Error::Status(403, _)) => Err("Squad closed".into()),
         Err(ureq::Error::Status(_, r)) => Err(r.into_json::<String>().unwrap_or_else(|_| "The host refused".into())),
-        Err(_) => Err("Cannot reach the squad host".into()),
+        Err(_) => Err("Host offline".into()),
     }
 }
 
@@ -141,12 +174,14 @@ mod tests {
     #[test]
     fn squad_needs_the_key_and_members_see_each_other() {
         let live = Arc::new(Live::default());
-        let code = start(&live, 17871, Box::new(|n| (n == "index.html").then(|| (b"hi".to_vec(), "text/html".into())))).unwrap();
-        let key = code.rsplit('/').next().unwrap();
+        let page = || -> Asset { Box::new(|n| (n == "index.html").then(|| (b"hi".to_vec(), "text/html".into()))) };
+        let key = "0123456789abcdef0123456789abcdef";
+        assert!(host(&live, 17871, page(), "short").is_err());
+        assert!(host(&live, 17871, page(), key).unwrap().ends_with(&format!(":17871/{key}")));
         let local = format!("127.0.0.1:17871/{key}");
         assert!(sync(&local, &json!({ "id": "a", "name": "A" })).unwrap().is_empty());
         assert_eq!(sync(&local, &json!({ "id": "b" })).unwrap()[0]["name"], "A");
-        assert_eq!(sync("127.0.0.1:17871/wrong", &json!({ "id": "c" })).unwrap_err(), "Wrong key");
+        assert_eq!(sync("127.0.0.1:17871/wrong", &json!({ "id": "c" })).unwrap_err(), "Squad closed");
         assert!(sync("evil.example/x@y/key", &json!({})).is_err());
         for i in 0..8 {
             live.join(json!({ "id": format!("m{i}") })).unwrap();
@@ -154,5 +189,17 @@ mod tests {
         assert_eq!(sync(&local, &json!({ "id": "late" })).unwrap_err(), "The squad is full");
         assert_eq!(ureq::get("http://127.0.0.1:17871/").call().unwrap().into_string().unwrap(), "hi");
         assert!(ureq::get("http://127.0.0.1:17871/../exfilscout.db").call().is_err());
+
+        // The two keys do not open each other's doors, and a closed squad lets nobody in until it is hosted again.
+        let phone = start(&live, 17871, page()).unwrap().rsplit('/').next().unwrap().to_string();
+        let state = |key: &str| ureq::get("http://127.0.0.1:17871/api/state").set("X-Key", key).call().is_ok();
+        assert!(state(&phone) && !state(key) && !state(""));
+        assert_eq!(sync(&format!("127.0.0.1:17871/{phone}"), &json!({ "id": "p" })).unwrap_err(), "Squad closed");
+        live.leave();
+        assert_eq!(sync(&local, &json!({ "id": "b" })).unwrap_err(), "Squad closed");
+        assert!(state(&phone));
+        host(&live, 17871, page(), key).unwrap();
+        assert!(sync(&local, &json!({ "id": "b" })).unwrap().is_empty());
+        assert_eq!(sync("127.0.0.1:1/abc", &json!({ "id": "b" })).unwrap_err(), "Host offline");
     }
 }
