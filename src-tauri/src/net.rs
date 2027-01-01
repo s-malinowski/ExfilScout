@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
     sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex, OnceLock},
     time::{Duration, Instant},
@@ -73,7 +73,7 @@ pub fn host(live: &Arc<Live>, port: u16, assets: Asset, key: &str) -> Result<Str
 fn listen(live: &Arc<Live>, port: u16, assets: Asset) -> Result<(), String> {
     let mut listening = live.listening.lock().unwrap_or_else(|p| p.into_inner());
     if !*listening {
-        let listener = TcpListener::bind((BIND, port)).map_err(|e| format!("Port {port} is not available: {e}"))?;
+        let listener = TcpListener::bind((BIND, port)).map_err(|e| if e.kind() == ErrorKind::AddrInUse { "Port in use".into() } else { format!("Port {port} is not available: {e}") })?;
         *listening = true;
         let (live, assets) = (live.clone(), Arc::new(assets));
         std::thread::spawn(move || {
@@ -189,6 +189,8 @@ mod tests {
         assert_eq!(sync(&local, &json!({ "id": "late" })).unwrap_err(), "The squad is full");
         assert_eq!(ureq::get("http://127.0.0.1:17871/").call().unwrap().into_string().unwrap(), "hi");
         assert!(ureq::get("http://127.0.0.1:17871/../exfilscout.db").call().is_err());
+
+        assert_eq!(host(&Arc::new(Live::default()), 17871, page(), key).unwrap_err(), "Port in use");
 
         // The two keys do not open each other's doors, and a closed squad lets nobody in until it is hosted again.
         let phone = start(&live, 17871, page()).unwrap().rsplit('/').next().unwrap().to_string();

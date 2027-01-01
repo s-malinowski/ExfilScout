@@ -27,7 +27,7 @@ type Sweep = { lines: Word[][]; ticks: [number, number][]; run: number; look: nu
 
 /** Builds the shared picture of the map, publishes it, and answers hotkeys. Mounted once, in the main window. */
 export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav: Nav } {
-  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, guard, status, inRaid, raidStart, scav, setProblem } = useStore();
+  const { boot, game, map: name, docs, position, target, setTarget, pins: allPins, pin, squad, link, raidId, guard, status, inRaid, raidStart, scav, setProblem } = useStore();
   const map = useMemo(() => game && Object.values(game.maps).find((m) => m.normalizedName === name), [game, name]);
   const saved = docs[`map:${name}`] as Partial<MapPrefs> | undefined;
   const prefs = useMemo(() => ({ ...DEFAULTS, ...saved }), [saved]);
@@ -131,8 +131,8 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
   const ends = inRaid && map && raidStart ? raidStart + map.raidDuration * 60_000 : undefined;
   const snap = useMemo<Snap>(() => {
     const overlay = { ...OVERLAY, ...set };
-    return { map: name, marks, areas, size: prefs.size, position, target, squad, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, ends, route, guide };
-  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, set, faded, card, stash, pins, zoom, inRaid, ends]);
+    return { map: name, marks, areas, size: prefs.size, position, target, squad, raid: raidId, lost: squad.length ? undefined : link?.problem, card, stash, pins, zoom, idle: !inRaid && !position, overlay: faded ? { ...overlay, opacity: 0.25 } : overlay, ends, route, guide };
+  }, [route, guide, name, marks, areas, prefs.size, position, target, squad, raidId, link, set, faded, card, stash, pins, zoom, inRaid, ends]);
   useEffect(() => {
     const t = setTimeout(() => void guard(invoke("publish", { snap }).then(() => {
       const at = popup.current;

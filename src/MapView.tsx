@@ -7,6 +7,7 @@ import { at, box, crs, distance, drawing, floorOf, mapFor, type Vec } from "./ge
 import type { Fix } from "./ground";
 import type { Shot } from "./guides";
 import { open, placesOf, SWITCHED, toll } from "./logic";
+import { elsewhere } from "./mates";
 import { useStore, type Position } from "./state";
 import type { Leg, Route } from "./way";
 
@@ -25,10 +26,11 @@ export const COLORS: Record<string, string> = {
 export type Target = Vec & { label: string; task?: string; objective?: string; step?: number; open?: boolean };
 /** One picture and the text for the current goal, as the overlay shows it. */
 export type Shown = { title: string; text: string; needs: string[]; steps: string[]; shot?: Shot; n: number; of: number; note?: string };
-export type Mate = { id: string; name: string; map: string; position?: Position; /** Of the position, in minutes. */ age: number; active: string[]; needs: string[] };
+export type Mate = { id: string; name: string; map: string; /** Number of the raid, empty outside one. */ raid: string; position?: Position; /** Of the position, in minutes. */ age: number; active: string[]; needs: string[] };
 export type Overlay = { opacity: number; range: number; scale: number };
-export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; /** When the raid time runs out, in ms. */ ends?: number; route?: Route; guide?: Shown };
+export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; raid?: string; /** Why the squad is gone. */ lost?: string; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; /** When the raid time runs out, in ms. */ ends?: number; route?: Route; guide?: Shown };
 export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
+const SIDES: [L.Direction, number, number][] = [["bottom", 0, 12], ["top", 0, -12], ["right", 8, 0], ["left", -8, 0]];
 /** Colours of the squad, in the order of its members. */
 export const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];
 
@@ -90,7 +92,7 @@ const text = (s: string) => Object.assign(document.createElement("span"), { text
 type Props = { snap: Snap; follow: boolean; onTarget?: (t: Target[]) => void; onPin?: (p: Vec, remove: boolean) => void; onProblem?: (s: string) => void; still?: { zoom: number }; padded?: boolean; /** Room a panel takes on the right. */ right?: number; fixes?: Fix[]; onDraw?: (p: { x: number; z: number }, floor: string | null) => void };
 
 export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padded, right = 0, fixes, onDraw }: Props) {
-  const { map: name, position, target, marks, areas, size: scale, squad, pins, zoom, route } = snap;
+  const { map: name, position, target, marks, areas, size: scale, squad, raid, lost, pins, zoom, route } = snap;
   const def = mapFor(name);
   const calls = useRef({ onTarget, onPin, onProblem, onDraw });
   calls.current = { onTarget, onPin, onProblem, onDraw };
@@ -213,12 +215,20 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     if (!v) return;
     v.me.clearLayers();
     if (!def) return;
-    const arrow = (p: Position, color: string, tip?: string) => {
-      const m = L.marker(at(p), { zIndexOffset: 1000, icon: L.divIcon({ className: "me", html: `<svg viewBox="-12 -12 24 24" style="transform:rotate(${p.yaw + def.coordinateRotation}deg);fill:${color}"><path d="M0-11 7 8 0 4-7 8Z"/></svg>`, iconSize: [30, 30] }) });
-      if (tip) m.bindTooltip(text(tip), { permanent: true, direction: "bottom", offset: [0, 12], className: "tip" });
-      m.addTo(v.me);
-    };
-    squad.forEach((s, i) => s.position && mapFor(s.map) === def && arrow(s.position, MATES[i % MATES.length], [s.name, s.age && `${s.age} min`, floorOf(def, s.position) ?? (def.layers.length > 0 && (def.layerLabel ?? "Ground floor"))].filter(Boolean).join(", ")));
+    const arrow = (p: Position, color: string, opacity = 1) =>
+      L.marker(at(p), { zIndexOffset: 1000, opacity, icon: L.divIcon({ className: "me", html: `<svg viewBox="-12 -12 24 24" style="transform:rotate(${p.yaw + def.coordinateRotation}deg);fill:${color}"><path d="M0-11 7 8 0 4-7 8Z"/></svg>`, iconSize: [30, 30] }) }).addTo(v.me);
+    squad.forEach((s, i) => {
+      if (!s.position || mapFor(s.map) !== def) return;
+      const color = MATES[i % MATES.length], on = floorOf(def, s.position) ?? null, away = elsewhere(s, raid);
+      const m = arrow(s.position, color, away || s.age >= 5 ? 0.45 : 1);
+      // The compass turns, and names would turn with it.
+      if (fixed) return;
+      const more = [s.age > 0 && `${s.age} min`, away ? "other raid" : on !== floor && (on ?? def.layerLabel ?? "Ground floor")].filter(Boolean).join(" · ");
+      // ponytail: a squad stands close together, so each of the four others gets a side of its own; more than four can overlap
+      const [direction, x, y] = SIDES[i % SIDES.length];
+      m.bindTooltip(`<b>${text(s.name)}</b>${text(more)}`, { permanent: true, direction, offset: [x, y], className: "mate-tag" });
+      m.getTooltip()?.getElement()?.style.setProperty("color", color);
+    });
     for (const t of target) L.circleMarker(at(t), { radius: 17, color: "#f2c14e", weight: 3, fill: false, interactive: false }).addTo(v.me);
     for (const t of target) if (t.step) L.marker(at(t), { interactive: false, icon: L.divIcon({ className: "step", html: String(t.step), iconSize: [18, 18], iconAnchor: [-6, 24] }) }).addTo(v.me);
     const dashed = (a: { x: number; z: number }, b: { x: number; z: number }, opacity = 1) => L.polyline([at(a), at(b)], { color: "#f2c14e", dashArray: "6 6", weight: 2, opacity, interactive: false }).addTo(v.me);
@@ -241,7 +251,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
     if (still) v.map.setView(at(position), still.zoom, { animate: false });
     // Not animated: an animated pan can collide with the pan back into bounds and leave Leaflet running on a removed map.
     else if (follow) v.map.panTo(at(position), { animate: false });
-  }, [position, target, route, floor, def, follow, svg, squad, still?.zoom]);
+  }, [position, target, route, floor, def, follow, svg, squad, raid, still?.zoom]);
 
   // Being guided somewhere new brings the spots into view, clear of the task list.
   const goal = target[0]?.label;
@@ -258,6 +268,7 @@ export function MapView({ snap, follow, onTarget, onPin, onProblem, still, padde
   return (
     <div className="map">
       <div ref={host} className="map-host" />
+      {lost && !fixed && <output className="lost" title={`Squad: ${lost}`}>{lost}</output>}
       {!fixed && def.layers.length > 0 && (
         <div className="floors" role="group" aria-label="Floors">
           {[...def.layers].reverse().map((l) => <button key={l.name} aria-pressed={floor === l.name} onClick={() => setFloor(l.name)}>{l.name}</button>)}

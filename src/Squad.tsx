@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { needs } from "./logic";
 import { MATES, type Mate } from "./MapView";
-import { mates } from "./mates";
+import { elsewhere, mates } from "./mates";
 import { useStore } from "./state";
 import { Copy, Info } from "./ui";
 
@@ -16,7 +16,7 @@ const setupOf = (settings?: Record<string, unknown>): Setup => {
 
 /** Keeps the squad in step while it is switched on. Mounted once, in the main window. */
 export function useSquad() {
-  const { boot, game, status, docs, raidMap, position, setSquad, setLink } = useStore();
+  const { boot, game, status, docs, raidMap, raidId, position, setSquad, setLink } = useStore();
   const saved = JSON.stringify(setupOf(boot?.settings));
   const setup = useMemo(() => JSON.parse(saved) as Setup, [saved]);
   // A position comes only with a screenshot, so the others are told how old it is.
@@ -27,8 +27,8 @@ export function useSquad() {
     const active = Object.keys(status).filter((t) => status[t] === "active");
     const items = [...new Set(needs(game, status, docs).filter((n) => n.active).flatMap((n) => n.item))];
     // The map of the raid, not the one that is open to read.
-    return { id: setup.id, name: setup.name, map: raidMap ?? "", position: raidMap ? position : undefined, active, needs: items };
-  }, [setup, game, status, docs, raidMap, position]);
+    return { id: setup.id, name: setup.name, map: raidMap ?? "", raid: raidId ?? "", position: raidMap ? position : undefined, active, needs: items };
+  }, [setup, game, status, docs, raidMap, raidId, position]);
   const latest = useRef(me);
   latest.current = me;
   const { code, key, on } = setup;
@@ -87,12 +87,12 @@ export function PhoneLink() {
 /** The colour a squad member has on the map. */
 export const Dot = ({ mate }: { mate: Mate }) => {
   const { squad } = useStore();
-  return <i className="dot" style={{ background: MATES[squad.findIndex((m) => m.id === mate.id) % MATES.length] }} />;
+  return <i className="dot" title={mate.name} style={{ background: MATES[squad.findIndex((m) => m.id === mate.id) % MATES.length] }} />;
 };
 
 /** Host or join a squad, and who is in it. */
 export function SquadTile() {
-  const { boot, game, squad, link, setSetting } = useStore();
+  const { boot, game, squad, link, raidId, setSetting } = useStore();
   const setup = setupOf(boot?.settings);
   const [name, setName] = useState(setup.name);
   const [code, setCode] = useState(setup.code);
@@ -107,7 +107,7 @@ export function SquadTile() {
           <button onClick={() => save({ on: false, name: setup.name })}>Leave</button>
           <small role="status" className={link?.problem ? "minus" : ""}>{link?.problem ?? (!link ? "Connecting…" : setup.code ? "Joined" : "Hosting")}</small>
         </div>
-        {squad.length > 0 ? <ul>{squad.map((m) => <li key={m.id}><Dot mate={m} /><b>{m.name}</b><small>{place(m)}</small></li>)}</ul> : link && !link.problem && <small>Nobody else yet</small>}
+        {squad.length > 0 ? <ul>{squad.map((m) => <li key={m.id}><Dot mate={m} /><b>{m.name}</b><small>{place(m)}{elsewhere(m, raidId) && ", other raid"}</small></li>)}</ul> : link && !link.problem && <small>Nobody else yet</small>}
       </> : <>
         <div className="field"><input aria-label="Your name" placeholder="Your name" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
           <button disabled={!name.trim()} title={name.trim() ? undefined : "Enter your name first"} onClick={() => save({ on: true, code: "", key: crypto.randomUUID().replaceAll("-", "") })}>Host</button></div>

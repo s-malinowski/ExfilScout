@@ -39,7 +39,7 @@ export const reward = (game: Game, t: Task) => t.finishRewards.items.reduce((n, 
   return n + (r.item === ROUBLES ? 1 : Math.max(fleaPrice(i), bestTrader(i)?.priceRUB ?? 0)) * r.count;
 }, 0);
 
-export type Choice = { map: GameMap; score: number; ready: Task[]; accept: Task[]; reasons: string[]; warnings: string[] };
+export type Choice = { map: GameMap; score: number; ready: Task[]; accept: Task[]; reasons: string[]; warnings: string[]; /** Tasks here that two or more of the squad have, all their tasks added up, and who has how many. */ shared: number; all: number; who: string };
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Maps in the order they are worth playing now, each with the reasons. `mates`: tasks other squad members have accepted. */
@@ -51,13 +51,14 @@ export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs,
     const done = ready.filter((t) => closes(t, map.id, docs)), opens = new Set(done.flatMap((t) => next.get(t.id)!.unlocks));
     const money = done.reduce((n, t) => n + reward(game, t), 0), xp = done.reduce((n, t) => n + t.experience, 0);
     const offers = done.reduce((n, t) => n + t.finishRewards.offerUnlock.length + t.finishRewards.craftUnlock.length, 0);
-    const squad = mates.map((m) => ({ name: m.name, n: m.active.filter((id) => game.tasks[id] && taskMaps(game.tasks[id]).includes(map.id)).length })).filter((m) => m.n);
+    const squad = mates.map((m) => ({ name: m.name, has: m.active.filter((id) => game.tasks[id] && taskMaps(game.tasks[id]).includes(map.id)) })).filter((m) => m.has.length);
+    const held = [...ready.map((t) => t.id), ...squad.flatMap((m) => m.has)], shared = new Set(held.filter((id, i) => held.indexOf(id) !== i)).size;
     // An accepted task counts in full when this raid can finish it; one to accept first is only a hint.
     const worth = (t: Task) => 10 + Math.min(40, next.get(t.id)!.unlocks.length * 2) + (t.kappaRequired ? 6 : 0) + (t.lightkeeperRequired ? 4 : 0) + Math.min(10, reward(game, t) / 50_000) + Math.min(6, t.experience / 5000) + Math.min(6, (t.finishRewards.offerUnlock.length + t.finishRewards.craftUnlock.length) * 2);
-    const score = ready.reduce((n, t) => n + worth(t) * (done.includes(t) ? 1 : 0.5), 0) + accept.reduce((n, t) => n + worth(t) * 0.2, 0) + squad.reduce((n, m) => n + m.n * 4, 0);
+    const score = ready.reduce((n, t) => n + worth(t) * (done.includes(t) ? 1 : 0.5), 0) + accept.reduce((n, t) => n + worth(t) * 0.2, 0) + squad.reduce((n, m) => n + m.has.length * 4, 0);
     const kappa = done.filter((t) => t.kappaRequired).length;
     return {
-      map, score, ready, accept,
+      map, score, ready, accept, shared, all: held.length, who: squad.map((m) => `${m.name}: ${count(m.has.length, "task")}`).join(", "),
       reasons: [
         ready.length && `${count(ready.length, "task")}, ${done.length === ready.length ? "all" : done.length || "none"} can be finished`,
         opens.size && `unlocks ${count(opens.size, "task")}`,
@@ -65,7 +66,7 @@ export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs,
         (money || xp) && `${Math.round(money / 1000).toLocaleString("en-GB")}k ₽, ${Math.round(xp / 1000)}k XP`,
         offers && `${count(offers, "new offer")}`,
         accept.length && `${accept.length} to accept`,
-        ...squad.map((m) => `${m.name}: ${count(m.n, "task")}`),
+        squad.length && `${shared || "none"} shared, ${held.length} in squad`,
       ].filter((r) => typeof r === "string"),
       warnings: map.accessKeys?.length ? [`Needs ${game.items[map.accessKeys[0]]?.name ?? "a key"} to enter`] : [],
     };
@@ -74,6 +75,10 @@ export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs,
   const same = (c: Choice) => [...c.ready, ...c.accept].map((t) => t.id).sort().join();
   return rows.filter((c, i) => !rows.some((o, j) => j < i && same(o) === same(c) && (o.map.normalizedName.includes(c.map.normalizedName) || c.map.normalizedName.includes(o.map.normalizedName))));
 }
+
+export type By = "best" | "shared" | "all";
+/** The same maps, those with the most shared tasks or the most tasks of the whole squad first. Ties keep their order. */
+export const sortMaps = (maps: Choice[], by: By): Choice[] => (by === "best" ? maps : [...maps].sort((a, b) => b[by] - a[by] || b.all - a.all));
 
 /** A plan worked out: which stops fit, which do not, what can be done anywhere, and the ways out that come into question. */
 export function outline(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, plan: Plan) {
