@@ -43,7 +43,7 @@ export type GameMap = {
   spawns: { position: Vec; sides: string[]; categories: string[]; zoneName: string }[];
   extracts: Extract[]; transits: { id: string; description: string; position: Vec }[]; locks: { id: string; key: string; needsPower: boolean; position: Vec }[];
   lootContainers: { lootContainer: string; position: Vec }[]; lootLoose: { position: Vec; items: string[] }[];
-  hazards: { id: string; name: string; position: Vec; outline?: Vec[] }[]; btrStops: ({ name: string } & Vec)[];
+  hazards: { id: string; name: string; position: Vec; outline?: Vec[]; top?: number }[]; btrStops: ({ name: string } & Vec)[];
   minPlayerLevel?: number; maxPlayerLevel?: number; accessKeys?: string[];
 };
 export type Station = {
@@ -91,6 +91,16 @@ export function fillSides(maps: Pick<GameMap, "extracts">[]): void {
   for (const e of all) e.faction ??= all.find((o) => o.faction && (o.id === e.id || o.name === e.name))?.faction ?? "shared";
 }
 
+/** Many maps have a map-sized "Flame" deep under the ground, which would cover the whole drawing: drops hazards below every place the game puts anything. */
+export function dropBuried(maps: Pick<GameMap, "spawns" | "extracts" | "lootContainers" | "lootLoose" | "hazards">[]): void {
+  for (const m of maps) {
+    const heights = [...m.spawns, ...m.extracts, ...m.lootContainers, ...m.lootLoose].flatMap((p) => p.position?.y ?? []);
+    if (!heights.length) continue;
+    const lowest = heights.reduce((a, b) => Math.min(a, b));
+    m.hazards = m.hazards.filter((h) => h.top == null || h.top >= lowest);
+  }
+}
+
 /** The languages of the game whose names can also be read from the screen. */
 export const NAMES: Record<string, string> = { en: "English", cs: "Čeština", de: "Deutsch", es: "Español", fr: "Français", hu: "Magyar", it: "Italiano", pt: "Português", ro: "Română", sk: "Slovenčina", tr: "Türkçe" };
 
@@ -110,6 +120,7 @@ export async function loadGame(mode: Mode, force = false, lang = "en"): Promise<
     text("tasks"), text("maps"), text("items"), text("hideout"), text("traders"), get("crafts"), get("barters"),
   ]);
   fillSides(Object.values(maps.maps));
+  dropBuried(Object.values(maps.maps));
   for (const id in tasks.tasks) if (tasks.tasks[id].gameMode && !tasks.tasks[id].gameMode.includes(mode)) delete tasks.tasks[id];
   // The data leaves this list out for a few tasks.
   for (const t of Object.values<Task>(tasks.tasks)) t.neededKeys ??= [];

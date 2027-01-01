@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fillSides } from "./data.ts";
+import { dropBuried, fillSides } from "./data.ts";
 import { addSeason, SEASON, seasonFlea } from "./season.ts";
 import { has, gunsNamed, roundNamed, ammoOf, bartersWith, bleeding, bleeds, buying, calibers, chain, damage, finished, fleaFee, inferred, keyring, needs, packing, profits, restocks, sites, statuses, steady, stops, survival, SWITCHED, toll, trips, ways } from "./logic.ts";
 
@@ -202,4 +202,14 @@ test("what a task asks for in one place is one mark, and its area comes along", 
   ] });
   assert.deepEqual(sites(t, "m", {}).map((s) => [s.objective, s.type, s.text, s.areas]), [["go", "plantItem", "Locate it\nStash it", [square]], ["up", "visit", "Look upstairs", []]]);
   assert.deepEqual(sites(t, "m", { counts: { go: 1 } }).map((s) => s.objective), ["put", "up"]);
+});
+
+test("hazards buried under the whole map are dropped, the rest stay", () => {
+  const at = (y: number) => ({ position: { x: 0, y, z: 0 } }), hazard = (id: string, top?: number) => ({ id, top });
+  const hazards = [hazard("plane", -135), hazard("cellar mine", -12), hazard("campfire", 1), hazard("no height")];
+  const map = { spawns: [at(2)], extracts: [{}], lootContainers: [at(-12.6)], lootLoose: [at(0)], hazards } as any;
+  const bare = { spawns: [], extracts: [], lootContainers: [], lootLoose: [], hazards } as any;
+  dropBuried([map, bare]);
+  assert.deepEqual(map.hazards.map((h: any) => h.id), ["cellar mine", "campfire", "no height"]);
+  assert.equal(bare.hazards.length, 4);
 });
