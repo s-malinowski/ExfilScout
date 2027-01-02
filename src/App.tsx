@@ -43,7 +43,7 @@ function TaskCard({ task, map, local, onBuild }: { task: Task; map?: string; loc
       <summary><Face trader={game?.traders[task.trader]} size={30} /><span>{task.name}<small>{left} left</small></span>
         {local && <button className="tool" aria-pressed={guiding} aria-disabled={!here.length} aria-label={`Guide me to ${task.name}`} title={guiding ? "Stop guiding" : here.length ? "Guide me: ring the spots and point the compass at them" : "No known spot on this map"} onClick={(e) => (e.preventDefault(), here.length && setTarget(guiding ? [] : here))}><Glyph n="aim" /></button>}
         {/* A hidden task always has a way back, also once it has no spot left. */}
-        {(local || off) && <button className="tool" aria-label={`${off ? "Show" : "Hide"} ${task.name}`} title={off ? "Show" : "Hide on the map, in Bring and in the raid plan"} onClick={(e) => (e.preventDefault(), setDoc("hiddenTasks", off ? hidden.filter((t) => t !== task.id) : [...hidden, task.id]))}><Glyph n={off ? "hidden" : "eye"} /></button>}</summary>
+        {(local || off) && <button className="tool" aria-label={`${off ? "Show" : "Hide"} ${task.name}`} title={off ? "Show" : "Hide on the map and in Bring"} onClick={(e) => (e.preventDefault(), setDoc("hiddenTasks", off ? hidden.filter((t) => t !== task.id) : [...hidden, task.id]))}><Glyph n={off ? "hidden" : "eye"} /></button>}</summary>
       <Objectives task={task} onBuild={onBuild} /><StateSelect task={task} />
     </details>
   );

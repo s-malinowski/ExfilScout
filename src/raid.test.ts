@@ -35,6 +35,14 @@ test("a plan has the picked tasks, a raid without any takes them all", () => {
   for (const p of [undefined, plan(), plan([]), plan(["c"]), { ...plan(["b"]), map: "customs" }]) assert.deepEqual(names(raidOutline(g, s, {}, g.maps.woods, p)), ["a1", "b1"]);
 });
 
+test("a task hidden on the map can still be planned, but is not picked on its own", () => {
+  const g = game([task("a", [spot("a1", "woods", 0)]), task("b", [{ ...spot("b1", "woods", 5), type: "mark", markerItem: "ms" }])], [map("woods")]), s = { a: "active", b: "active" } as const, docs = { hiddenTasks: ["b"] };
+  const names = (pick?: string[]) => raidOutline(g, s, docs, g.maps.woods, { map: "woods", pick, exit: "", packed: [] }).goals.map((x) => x.objective);
+  assert.deepEqual(rankMaps(g, s, docs)[0].ready.map((t) => t.id), ["a", "b"]);
+  assert.deepEqual([names(["b"]), names([]), names()], [["b1"], ["a1"], ["a1"]]);
+  assert.deepEqual(kit(g, s, docs, g.maps.woods, ["b"]).items.map((i) => i.item), [["ms"]]);
+});
+
 test("the kit has the tasks' things and what the way in and out ask for", () => {
   const g = game([task("a", [{ id: "o", type: "mark", markerItem: "ms", maps: ["lab"] }]), task("b", [{ id: "q", type: "mark", markerItem: "other", maps: ["lab"] }])], []);
   const m = map("lab", { accessKeys: ["card"], extracts: [{ id: "e", name: "Car", faction: "pmc", transferItem: { item: "rub", count: 5000 } }, { id: "s", name: "Hole", faction: "scav" }] }) as any;

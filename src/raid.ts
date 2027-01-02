@@ -3,7 +3,7 @@ import { bestTrader, coop, fleaPrice, nextTasks, open, packing, placesOf, ROUBLE
 
 /** One objective with a place on the map. Several places mean that any of them may be the right one. */
 export type Stop = { task: string; objective: string; label: string; text: string; at: Place[] };
-/** `pick`: the tasks to do, kept when another map is looked at. Without it every task counts. */
+/** `pick`: the tasks to do, kept when another map is looked at. Without it every task counts that is not hidden on the map. */
 export type Plan = { map: string; pick?: string[]; exit: string; packed: string[] };
 /** More stops than this do not fit into a raid, and every further one doubles the work of ordering them. */
 export const MOST = 12;
@@ -49,7 +49,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export function rankMaps(game: Game, status: Record<string, Status>, docs: Docs, mates: { name: string; active: string[] }[] = []): Choice[] {
   const next = new Map(nextTasks(game.tasks, status).map((n) => [n.task.id, n])), level = docs.level ?? 1;
   const rows = Object.values(game.maps).filter((m) => exits(m).length && level >= (m.minPlayerLevel ?? 0) && level <= (m.maxPlayerLevel || 100)).map((map): Choice => {
-    const here = Object.values(game.tasks).filter((t) => next.has(t.id) && sameFaction(t, docs) && !docs.hiddenTasks?.includes(t.id) && t.objectives.some((o) => !o.optional && open(o, docs)) && (stops(t, map.id, docs).length || anywhere(t, map.id, docs).length));
+    const here = Object.values(game.tasks).filter((t) => next.has(t.id) && sameFaction(t, docs) && t.objectives.some((o) => !o.optional && open(o, docs)) && (stops(t, map.id, docs).length || anywhere(t, map.id, docs).length));
     const ready = here.filter((t) => status[t.id] === "active"), accept = here.filter((t) => status[t.id] === "available");
     const done = ready.filter((t) => closes(t, map.id, docs)), opens = new Set(done.flatMap((t) => next.get(t.id)!.unlocks));
     const money = done.reduce((n, t) => n + reward(game, t), 0), xp = done.reduce((n, t) => n + t.experience, 0);
@@ -85,7 +85,7 @@ export const sortMaps = (maps: Choice[], by: By): Choice[] => (by === "best" ? m
 
 /** A plan worked out: which stops fit, which do not, what can be done anywhere, and the ways out that come into question. */
 export function outline(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, plan: Plan) {
-  const tasks = Object.values(game.tasks).filter((t) => status[t.id] === "active" && (!plan.pick || plan.pick.includes(t.id)) && !docs.hiddenTasks?.includes(t.id) && sameFaction(t, docs));
+  const tasks = Object.values(game.tasks).filter((t) => status[t.id] === "active" && (plan.pick ? plan.pick.includes(t.id) : !docs.hiddenTasks?.includes(t.id)) && sameFaction(t, docs));
   // Tasks that can be finished here come first, so they are the last to fall out when there are too many stops.
   const all = tasks.sort((a, b) => Number(closes(b, map.id, docs)) - Number(closes(a, map.id, docs))).flatMap((t) => stops(t, map.id, docs));
   return { tasks, goals: all.slice(0, MOST), over: all.slice(MOST), rest: tasks.flatMap((t) => anywhere(t, map.id, docs).map((o) => ({ task: t, text: o.description }))), ...waysOut(map, plan.exit) };
@@ -107,7 +107,7 @@ export const renew = (goals: Stop[], target: { objective?: string; step?: number
 
 /** What to take for the chosen tasks, plus what the way in and the way out ask for. */
 export function kit(game: Game, status: Record<string, Status>, docs: Docs, map: GameMap, tasks: string[], exit?: Extract): Pack {
-  const chosen = Object.fromEntries(tasks.map((id) => [id, game.tasks[id]])), pack = packing(chosen, { ...status, ...Object.fromEntries(tasks.map((id) => [id, "active" as const])) }, docs, map.id);
+  const chosen = Object.fromEntries(tasks.map((id) => [id, game.tasks[id]])), pack = packing(chosen, { ...status, ...Object.fromEntries(tasks.map((id) => [id, "active" as const])) }, { ...docs, hiddenTasks: [] }, map.id);
   if (map.accessKeys?.length) pack.items.unshift({ item: map.accessKeys, count: 1, tasks: [`To enter ${map.name}`] });
   if (exit?.transferItem) pack.items.push({ item: [exit.transferItem.item], count: exit.transferItem.count, tasks: [`To leave at ${exit.name}`] });
   return pack;
