@@ -28,10 +28,10 @@ section{margin-top:48px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
 .feature{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:center}
-.feature:nth-of-type(even)>div{order:2}
+.feature:nth-of-type(even){grid-template-columns:2fr 1fr}.feature:nth-of-type(even)>div{order:2}
 figure{margin:0;display:grid;gap:8px;text-align:center}
 ul{margin:0;padding-left:18px}li{margin-bottom:6px}
-@media(max-width:700px){.feature{grid-template-columns:1fr}.feature:nth-of-type(even)>div{order:0}}
+@media(max-width:700px){.feature,.feature:nth-of-type(even){grid-template-columns:1fr}.feature:nth-of-type(even)>div{order:0}}
 </style>
 <main>
 <header>
