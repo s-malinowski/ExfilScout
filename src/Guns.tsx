@@ -14,6 +14,7 @@ const FRESH: Want = { goal: "balanced", budget: 0, point: 5000, zoom: 0, silence
 export const NEED: Need = { armor: 0, auto: false, zoom: 0, silencer: false, rounds: 0, kind: "", caliber: "", budget: 0, any: true };
 const GOALS: [Goal, string][] = [["balanced", "Balanced"], ["recoil", "Recoil"], ["ergonomics", "Ergonomics"], ["price", "Cheapest"]];
 const SIGHTS: [number, string][] = [[0, "Any"], [1, "Red dot"], [4, "4x"], [6, "6x"], [8, "8x"], [16, "16x"]];
+const sightName = (n: number) => { const l = SIGHTS.find(([z]) => z === n)?.[1] ?? `${n}x`; return n > 1 ? `${l} or more` : l; };
 const POINTS = [1000, 2500, 5000, 10000, 25000, 50000, 0];
 const KINDS: Record<string, string> = { "L M G": "Machine gun", "S A W": "Machine gun", Handgun: "Pistol", "Revolver Pistol": "Pistol", "Revolver Shotgun": "Shotgun", "Revolver Launcher": "Grenade launcher", "Assault carbine": "Carbine" };
 const FIRE: Record<string, string> = { fullauto: "full auto", burst: "burst", single: "single", doublet: "double shot", doubleaction: "double action", semiauto: "semi-auto" };
@@ -132,6 +133,7 @@ const Stat = ({ label, value, was, best, max, less }: { label: string; value: nu
 function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; build: Build; job?: Job; saved: Saved[]; onSave: (b: Build) => void; onBack: () => void }) {
   const { docs, status, setDoc, openTask } = useStore();
   const [open, setOpen] = useState<string[]>();
+  const [aiming, setAiming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [best, setBest] = useState<Node>();
@@ -169,7 +171,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
   const mags = [...new Set(slots(gun).find((s) => s.nameId === "mod_magazine")?.filters.allowedItems.map((i) => items[i]?.properties?.capacity ?? 0))].sort((a, b) => a - b);
   const sights = useMemo(() => [...reach(items, gun.id)].map((id) => items[id]).filter(optic).sort((a, b) => zoom(a) - zoom(b) || a.name.localeCompare(b.name, "en", { numeric: true })), [items, gun]);
   /** A zoom or one sight. A sight or mount kept by hand would be in the way of the one asked for now. */
-  const aim = (v: string) => set(items[v] ? { sight: v, zoom: 0, pins: Object.fromEntries(Object.entries(want.pins).filter(([k, id]) => (items[id] ? !aims(items, items[id]) || (!optic(items[id]) && !slots(items[id]).length) : !k.includes("/mod_scope")))) } : { sight: undefined, zoom: Number(v) });
+  const aim = (v: string | number) => set(typeof v === "string" ? { sight: v, zoom: 0, pins: Object.fromEntries(Object.entries(want.pins).filter(([k, id]) => (items[id] ? !aims(items, items[id]) || (!optic(items[id]) && !slots(items[id]).length) : !k.includes("/mod_scope")))) } : { sight: undefined, zoom: v });
   const from = cost.start.source.via === "none" ? every.starts.reduce((a, b) => (b.source.cost < a.source.cost ? b : a)) : cost.start;
   const out = cost.buy.filter((b) => b.source.via === "none").length;
   const rounds = (gun.properties!.allowedAmmo ?? []).map((id) => items[id]).filter((i) => i?.properties?.penetrationPower).sort((a, b) => b.properties!.penetrationPower! - a.properties!.penetrationPower!);
@@ -226,7 +228,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
             {goal !== "price" && <>
               <label className="ask"><span>Max price, ₽</span><input type="number" min={0} step={10000} placeholder="any" value={want.budget || ""} onChange={(e) => set({ budget: Math.max(0, Number(e.target.value) || 0) }, 500)} /></label>
             </>}
-            <label className="ask"><span>Sight</span><select value={want.sight ?? want.zoom} onChange={(e) => aim(e.target.value)}>{SIGHTS.map(([n, l]) => <option key={n} value={n}>{n > 1 ? `${l} or more` : l}</option>)}{[["1x", sights.filter((i) => zoom(i) === 1)] as const, ["Zoom", sights.filter((i) => zoom(i) > 1)] as const].map(([l, list]) => list.length > 0 && <optgroup key={l} label={l}>{list.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</optgroup>)}</select></label>
+            <div className="ask"><span>Sight</span><button aria-haspopup="dialog" title={items[want.sight ?? ""]?.name} onClick={() => setAiming(true)}>{items[want.sight ?? ""]?.name ?? sightName(want.zoom)}</button></div>
             {mags.length > 1 && <label className="ask"><span>Magazine</span><select value={want.rounds > mags[0] ? want.rounds : 0} onChange={(e) => set({ rounds: Number(e.target.value) })}><option value={0}>Any</option>{mags.slice(1).map((n) => <option key={n} value={n}>{n} or more</option>)}</select></label>}</>}
             <div className="switches">{!asks && <button aria-pressed={want.silencer} onClick={() => set({ silencer: !want.silencer })}><Glyph n="silencer" />Silencer</button>}<button aria-pressed={!build.any} title="With your trader levels, finished tasks and flea market access" onClick={() => seek({ any: !build.any })}><Glyph n="cart" />Can buy</button><button aria-pressed={build.owned} title="Count only the parts, not the gun" onClick={() => seek({ owned: !build.owned })}>Own the gun</button></div>
             {best && same(best, root) ? <p role="status" className="found">✓ {asks ? "Cheapest for this task" : "Best for these choices"}</p> : <button className="main big" disabled={busy} onClick={() => seek()}>{busy ? "Looking…" : asks ? "Find cheapest build" : "Find best build"}</button>}
@@ -250,6 +252,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
           <div className="field"><Copy label="Copy build code" title="A short text. Anyone with ExfilScout can paste it on the Guns page" text={() => encode(items, root)} /></div>
         </aside>
       </div>
+      {aiming && <Sights game={game} sights={sights} value={want.sight ?? want.zoom} source={source} onPick={(v) => (setAiming(false), aim(v))} onClose={() => setAiming(false)} />}
       {open && <Picker game={game} build={build} path={open} source={source} onPick={(id) => pick(open, id)} onClose={() => setOpen(undefined)} />}
     </section>
   );
@@ -305,6 +308,31 @@ function SaveAs({ name, onSave }: { name: string; onSave: (n: string) => void })
   const [text, setText] = useState("");
   const [done, setDone] = useState(false);
   return <form className="field" onSubmit={(e) => (e.preventDefault(), onSave(text.trim() || name), setText(""), setDone(true))}><input aria-label="Name of the build" placeholder="Build name" value={text} maxLength={40} onChange={(e) => (setText(e.target.value), setDone(false))} /><button>{done ? "Saved ✓" : "Save"}</button></form>;
+}
+
+/** Any sight with enough zoom, or one of them by name. */
+function Sights({ game, sights, value, source, onPick, onClose }: { game: Game; sights: Item[]; value: string | number; source: (id: string) => Source; onPick: (v: string | number) => void; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); box.current?.querySelector("input")?.focus(); }, []);
+  const words = query.split(/\s+/), named = (...names: string[]) => words.every((w) => names.some((n) => has(n, w)));
+  const kinds = SIGHTS.filter(([n]) => named(sightName(n))), shown = sights.filter((i) => named(i.name, i.shortName, `${zoom(i)}x`));
+  return (
+    <dialog ref={box} className="picker" aria-label="Choose: Sight" onClose={onClose} onClick={(e) => e.target === box.current && box.current.close()}>
+      <div>
+        <header><h2>Sight</h2><small /><button aria-label="Close" onClick={() => box.current?.close()}>✕</button></header>
+        <div className="tools"><input type="search" aria-label="Find a sight" placeholder="Find a sight" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+        <ul>
+          {kinds.map(([n]) => <li key={n}><button aria-pressed={value === n} onClick={() => onPick(n)}><span>{sightName(n)}</span></button></li>)}
+          {shown.map((i) => { const from = source(i.id); return <li key={i.id}><button aria-pressed={value === i.id} onClick={() => onPick(i.id)}>
+            <Icon item={i} size={48} /><span>{i.name}<small>{zoom(i)}x</small></span>
+            <span className="cost">{from.via !== "none" && <b>{rub(from.cost)}</b>}<small className={from.locked || from.via === "none" ? "minus" : ""}>{from.locked && <Glyph n="lock" />}{where(game, from)}</small></span>
+          </button></li>; })}
+        </ul>
+        {!kinds.length && !shown.length && <p className="empty">No sight has that name.</p>}
+      </div>
+    </dialog>
+  );
 }
 
 /** Every part for one slot, compared with the one mounted now. */
