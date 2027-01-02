@@ -4,112 +4,162 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ExfilScout: free Escape from Tarkov companion for Windows</title>
 <meta name="description" content="Free, open source Tarkov companion: live map, task tracking, price check and overlays. No account.">
+<meta name="theme-color" content="#121413">
+<link rel="canonical" href="https://s-malinowski.github.io/ExfilScout/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://s-malinowski.github.io/ExfilScout/">
 <meta property="og:title" content="ExfilScout: free Escape from Tarkov companion">
 <meta property="og:description" content="Live map, task tracking, price check and overlays. No account.">
-<meta property="og:image" content="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png">
+<meta property="og:image" content="https://s-malinowski.github.io/ExfilScout/img/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="ExfilScout with a route on the Customs map">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#121413;--panel:#1a1d1c;--line:#333938;--text:#e9e7e0;--dim:#a0a39d;--mark:#3fb39a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:1200px;margin:auto;padding:48px 20px}
+html{scroll-padding-top:72px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}a{transition:background .15s,color .15s,border-color .15s}}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif;text-wrap:pretty}
+nav{position:sticky;top:0;z-index:1;background:#121413f2;border-bottom:1px solid var(--line)}
+nav div{max-width:1200px;margin:auto;padding:8px 20px;display:flex;align-items:center;gap:20px}
+nav a{color:var(--text);text-decoration:none;padding:6px 0;min-height:36px;white-space:nowrap}
+nav a:hover{color:var(--mark)}
+nav .home{margin-right:auto;display:flex;align-items:center;gap:8px;font:700 1.05rem Bahnschrift,"Segoe UI",sans-serif}
+main{max-width:1200px;margin:auto;padding:40px 20px 48px}
 h1,h2,h3{font-family:Bahnschrift,"Segoe UI",sans-serif;line-height:1.2}
-h1{font-size:2.6rem;margin:12px 0 4px}
-h2,h3{font-size:1.1rem;margin:0 0 4px;color:var(--mark)}
-header,footer{text-align:center}
+h1{font-size:2.8rem;margin:12px 0 4px}
+h2{font-size:1.6rem;margin:0 0 10px;color:var(--mark)}
+h3{font-size:1.1rem;margin:0 0 4px;color:var(--mark)}
+header,footer,.get{text-align:center}
 p{margin:0 0 12px}
-body{text-wrap:pretty}
 .dim,footer{color:var(--dim);font-size:.9rem}
-a{color:var(--mark)}
+a{color:var(--mark)}a:hover{color:#6fd3bd}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px;border-radius:6px}
 .btn{display:inline-block;margin:8px 4px;padding:12px 24px;border-radius:6px;border:1px solid var(--mark);text-decoration:none;font-weight:600}
-.btn.main{background:var(--mark);color:var(--bg)}
+.btn:hover{background:#3fb39a26}
+.btn.main,nav a.btn{background:var(--mark);color:var(--bg)}
+.btn.main:hover,nav a.btn:hover{background:#5cc9b1;border-color:#5cc9b1;color:var(--bg)}
+nav a.btn{margin:0;padding:6px 14px}
 img{max-width:100%;height:auto;display:block;margin:auto;border:1px solid var(--line);border-radius:6px}
-section{margin-top:48px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
-.feature{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:center}
+a:hover>picture>img{border-color:var(--mark)}
+nav img,header>img{border:0;margin:0;flex:none;max-width:none}header>img{margin:auto}
+section{margin-top:56px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+@media(max-width:360px){.grid{grid-template-columns:1fr}nav a[href="#map"]{display:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+.card p:last-child{margin:0}
+.feature{display:grid;grid-template-columns:1fr 2fr;gap:28px;align-items:center}
 .feature:nth-of-type(even){grid-template-columns:2fr 1fr}.feature:nth-of-type(even)>div{order:2}
-img[src="img/price.png?v=012"]{max-width:min(420px,100%)}
+.card-shot{max-width:min(420px,100%)}
 figure{margin:0;display:grid;gap:8px;text-align:center}
-ul{margin:0;padding-left:18px}li{margin-bottom:6px}
-@media(max-width:700px){.feature,.feature:nth-of-type(even){grid-template-columns:1fr}.feature:nth-of-type(even)>div{order:0}}
+ul,ol{margin:0;padding-left:20px}li{margin-bottom:6px}li::marker{color:var(--dim)}
+@media(max-width:860px){.feature,.feature:nth-of-type(even){grid-template-columns:1fr;gap:16px}.feature:nth-of-type(even)>div{order:0}}
+@media(max-width:480px){nav div{gap:12px;padding:8px 14px}nav a.btn{padding:6px 10px}nav .home span{display:none}main{padding-top:28px}}
 </style>
-<main>
+<nav aria-label="Page"><div>
+  <a class="home" href="#top" aria-label="ExfilScout, top of the page"><img src="icon.svg" alt="" width="28" height="28"><span>ExfilScout</span></a>
+  <a href="#map">Features</a>
+  <a href="#start">Setup</a>
+  <a href="#safe">Safety</a>
+  <a class="btn dl" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download</a>
+</div></nav>
+<main id="top">
 <header>
-  <img src="icon.svg" alt="" width="72" height="72" style="border:0">
+  <img src="icon.svg" alt="" width="72" height="72">
   <h1>ExfilScout</h1>
   <p>Free Escape from Tarkov companion for Windows.<br><span class="dim">Open source. No account, no subscription.</span></p>
-  <a id="dl" class="btn main" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
+  <a class="btn main dl" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
   <a class="btn" href="https://github.com/s-malinowski/ExfilScout">Source code</a>
-  <p class="dim">The installer is not signed, so SmartScreen may warn: <b>More info → Run anyway</b>.</p>
+  <p class="dim"><span class="ver"></span><a href="https://github.com/s-malinowski/ExfilScout/releases">Release notes</a> · <a href="#start">SmartScreen warning?</a></p>
+  <p>Reads the game's logs, screenshots and your screen. Never game memory. <a href="#safe">Is it safe?</a></p>
 </header>
 
-<section class="feature">
+<section class="feature" id="map">
   <div><h2>Live map</h2><ul><li>Your position after each in-game screenshot.</li><li>Task spots, extracts, bosses, locks, hazards and loot.</li><li>Guide me leads around walls, up stairs and past locked rooms, and says which key a door needs.</li></ul></div>
-  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png"><img width="1360" height="860" src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png" alt="Customs map with active tasks and a route to one of them"></a></figure>
+  <figure><a href="img/map.webp"><picture><source media="(max-width:700px)" srcset="img/map-s.webp" width="1000" height="800"><img width="1360" height="860" src="img/map.webp" alt="Customs map with active tasks and a route to one of them"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="stash">
   <div><h2>Alt+S: keep or sell</h2><ul><li>Open your stash, a case or the stash search and press Alt+S.</li><li><b>Keep</b>: a task, the hideout or a key still needs it, and how many.</li><li><b>Sell</b>: where and for how much.</li><li><b>Check</b>: the name could mean two things.</li><li>Looks for the found-in-raid tick, and reads the screen again after you scroll.</li></ul></div>
-  <figure><a href="img/stash.png?v=012"><img width="1320" height="684" src="img/stash.png?v=012" alt="Keep and sell marks on stash items" loading="lazy"></a><figcaption class="dim">The app's marks over an example grid.</figcaption></figure>
+  <figure><a href="img/stash.webp"><picture><img width="1320" height="684" src="img/stash.webp" alt="Keep and sell marks on stash items" loading="lazy"></picture></a><figcaption class="dim">The app's marks over an example grid.</figcaption></figure>
 </section>
-<section class="feature">
+<section class="feature" id="price">
   <div><h2>Alt+D: price check</h2><ul><li>Point at an item and press a key, or just hover.</li><li>Says to keep, use or sell it, and why.</li><li>Flea price, best trader, 48-hour trend, tasks, hideout and barters.</li><li>For ammo also penetration, damage and bleeding.</li></ul></div>
-  <figure><a href="img/price.png?v=012"><img width="680" height="494" src="img/price.png?v=012" alt="Price check card" loading="lazy"></a></figure>
+  <figure><a href="img/price.webp"><picture><img class="card-shot" width="340" height="266" src="img/price.webp" alt="Price check card: keep 15 Malboro Cigarettes for the task Bad Habit" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="raids">
   <div><h2>Raid planner</h2><ul><li>Ranks maps by what your tasks can finish there, unlock and pay.</li><li>Pick the tasks, get what to bring and the shortest order of stops up to an extract.</li><li>Your first screenshot reorders the stops from where you spawned.</li></ul></div>
-  <figure><a href="img/raids.png?v=013"><img width="1360" height="775" src="img/raids.png?v=013" alt="Maps ranked by tasks and the task list for Customs" loading="lazy"></a><a href="img/route.png?v=013"><img width="1360" height="860" src="img/route.png?v=013" alt="Route on the Customs map from the player through the stops of the raid plan" loading="lazy"></a><figcaption class="dim">Pick the tasks, press Start, follow the line.</figcaption></figure>
+  <figure><a href="img/raids.webp"><picture><source media="(max-width:700px)" srcset="img/raids-s.webp" width="1000" height="610"><img width="1360" height="860" src="img/raids.webp" alt="Maps ranked by tasks and the raid plan for Customs" loading="lazy"></picture></a><a href="img/route.webp"><picture><source media="(max-width:700px)" srcset="img/route-s.webp" width="1000" height="860"><img width="1360" height="860" src="img/route.webp" alt="Route on the Customs map from the player through the stops of the raid plan" loading="lazy"></picture></a><figcaption class="dim">Pick the tasks, press Start, follow the line.</figcaption></figure>
 </section>
-<section class="feature">
-  <div><h2>Squad</h2><ul><li>Up to ten players. One hosts and sends the code to the others.</li><li>Over the internet, or at home on the same network without a server.</li><li>Everyone on the map, with how old each position is.</li><li>See which tasks you share and who needs an item, and sort maps by the squad's tasks.</li><li>The squad sees your name, position, active tasks and needed items. Online they pass through our server, which stores nothing.</li></ul></div>
-  <figure><a href="img/squad-map.png"><img width="1360" height="860" src="img/squad-map.png" alt="Squad members on the Customs map" loading="lazy"></a><a href="img/squad.png?v=2"><img width="1360" height="860" src="img/squad.png?v=2" alt="Squad on the raid page with shared tasks" loading="lazy"></a></figure>
+<section class="feature" id="squad">
+  <div><h2>Squad</h2><ul><li>Up to ten players. One hosts and sends the code to the others.</li><li>Over the internet, or at home on the same network without a server.</li><li>Everyone on the map, with how old each position is.</li><li>See which tasks you share and who needs an item, and sort maps by the squad's tasks.</li><li>The squad sees your name, raid number, position, active tasks and needed items. Online they pass through our server, which stores nothing.</li><li>Online squads are new and were tried with test players only. <a href="https://github.com/s-malinowski/ExfilScout/issues">Tell us</a> what breaks. The free server has a daily limit; At home keeps working after it.</li></ul></div>
+  <figure><a href="img/squad-map.webp"><picture><source media="(max-width:700px)" srcset="img/squad-map-s.webp" width="960" height="660"><img width="1360" height="860" src="img/squad-map.webp" alt="Three squad members and you on the Customs map" loading="lazy"></picture></a><a href="img/squad.webp"><picture><source media="(max-width:700px)" srcset="img/squad-s.webp" width="906" height="680"><img width="1360" height="860" src="img/squad.webp" alt="Squad on the raid page with shared tasks" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="tasks">
   <div><h2>Tasks</h2><ul><li>Accepted, finished and failed tasks are read from the game's logs.</li><li>Regular, PvE and seasonal characters are kept apart.</li><li>Guides with pictures from the Escape from Tarkov Wiki.</li></ul></div>
-  <figure><a href="img/tasks.png?v=012"><img width="1360" height="860" src="img/tasks.png?v=012" alt="Task list with objectives and rewards" loading="lazy"></a></figure>
+  <figure><a href="img/tasks.webp"><picture><source media="(max-width:700px)" srcset="img/tasks-s.webp" width="790" height="1020"><img width="1360" height="860" src="img/tasks.webp" alt="Task list with objectives and rewards" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="items">
   <div><h2>Items</h2><ul><li>Everything your tasks and hideout still need, with found-in-raid marked.</li><li>Count what you already have.</li><li>Prices and what each item is needed for.</li></ul></div>
-  <figure><a href="img/items.png?v=012"><img width="1360" height="860" src="img/items.png?v=012" alt="Items needed for tasks" loading="lazy"></a></figure>
+  <figure><a href="img/items.webp"><picture><source media="(max-width:700px)" srcset="img/items-s.webp" width="790" height="880"><img width="1360" height="860" src="img/items.webp" alt="Items needed for tasks" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="ammo">
   <div><h2>Ammo</h2><ul><li>Every round by caliber, with penetration, damage and bleeding.</li><li>Filter by the armor class it goes through or by what you can buy now.</li></ul></div>
-  <figure><a href="img/ammo.png?v=012"><img width="1360" height="860" src="img/ammo.png?v=012" alt="Ammo table" loading="lazy"></a></figure>
+  <figure><a href="img/ammo.webp"><picture><source media="(max-width:700px)" srcset="img/ammo-s.webp" width="1120" height="840"><img width="1360" height="860" src="img/ammo.webp" alt="Ammo table" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="guns">
   <div><h2>Guns</h2><ul><li>Say what the gun should do and your budget, get the guns that can.</li><li>Best build for recoil, ergonomics or price from parts you can buy.</li><li>Builds for Gunsmith tasks, and codes to share with friends.</li></ul></div>
-  <figure><a href="img/guns.png?v=012"><img width="1360" height="860" src="img/guns.png?v=012" alt="Gun builder" loading="lazy"></a></figure>
+  <figure><a href="img/guns.webp"><picture><source media="(max-width:700px)" srcset="img/guns-s.webp" width="700" height="640"><img width="1360" height="860" src="img/guns.webp" alt="AKS-74U in the gun builder with the best build for recoil and the price ladder" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="gear">
   <div><h2>Gear</h2><ul><li>Body armor priced with the plates it needs, helmets and headsets.</li><li>Put a set together and see what cannot be worn at once, what it weighs and costs.</li></ul></div>
-  <figure><a href="img/gear.png?v=012"><img width="1360" height="860" src="img/gear.png?v=012" alt="Body armor table" loading="lazy"></a></figure>
+  <figure><a href="img/gear.webp"><picture><source media="(max-width:700px)" srcset="img/gear-s.webp" width="670" height="800"><img width="1360" height="860" src="img/gear.webp" alt="Body armor table and a set of armor, helmet and headset that fits together" loading="lazy"></picture></a></figure>
 </section>
-<section class="feature">
+<section class="feature" id="overlays">
   <div><h2>Overlays</h2><ul><li>Minimap with raid time left, square or round.</li><li>Compass strip with direction and distance to your goal and squad.</li><li>They stay above the game and leave the screen outside raids.</li></ul></div>
-  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png"><img width="420" height="320" src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png" alt="Minimap overlay"></a><img width="560" height="66" src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/compass.png" alt="Compass overlay" loading="lazy"></figure>
+  <figure><a href="img/minimap.webp"><picture><img width="420" height="320" src="img/minimap.webp" alt="Minimap overlay with the way to a task" loading="lazy"></picture></a><a href="img/compass.webp"><picture><img width="560" height="69" src="img/compass.webp" alt="Compass overlay with the goal and two squad members" loading="lazy"></picture></a></figure>
 </section>
 <section class="grid">
   <div class="card"><h3>Phone</h3>The live map on your phone over your home network.</div>
   <div class="card"><h3>Notifications</h3>Crafts, hideout timers and trader restocks, never during a raid.</div>
   <div class="card"><h3>Keys</h3>Every key with its doors, tasks and price.</div>
+  <div class="card"><h3>Hideout</h3>What the next level needs, and what each craft earns.</div>
   <div class="card"><h3>Stats</h3>How often you survive, for each map.</div>
-  <div class="card"><h3>Your language</h3>Item names in eleven game languages.</div>
+  <div class="card"><h3>Game language</h3>The interface is in English. Item names can be in eleven languages.</div>
 </section>
 
-<section class="card">
+<section class="card" id="start">
+  <h2>Setup</h2>
+  <ol>
+    <li>Run the installer. It is not signed, so SmartScreen may warn: <b>More info → Run anyway</b>.</li>
+    <li>In the game, bind a screenshot key under Settings, Controls, and use borderless mode.</li>
+    <li>In ExfilScout, pick the language of your game, check both folders and choose <b>Import from logs</b>. Then set your level and faction.</li>
+    <li>Set trader levels under Traders, and station levels under Hideout.</li>
+    <li>Press the screenshot key in a raid to see your position.</li>
+  </ol>
+</section>
+
+<section class="card" id="safe">
   <h2>Is it safe?</h2>
-  <p>It reads the game's log files and screenshots, and pictures of your screen for the price check and stash marks. It never touches game memory, network traffic or game files.</p>
-  Battlestate Games has not approved this app. Use it at your own risk.
+  <p>It reads the game's log files and screenshots, and pictures of your screen for the price check and stash marks. Those pictures are not saved or sent. It never touches game memory, network traffic or game files.</p>
+  <p>Battlestate Games has not approved this app. Use it at your own risk.</p>
 </section>
 
-<footer><section>Independent fan project, not affiliated with Battlestate Games.<br>Game data and maps from <a href="https://tarkov.dev">tarkov.dev</a>. <a href="https://github.com/s-malinowski/ExfilScout/blob/main/THIRD_PARTY.md">Licences</a></section></footer>
+<section class="get">
+  <a class="btn main dl" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
+  <p class="dim"><span class="ver"></span>Free</p>
+</section>
+
+<footer><section><a href="https://github.com/s-malinowski/ExfilScout/issues">Report a problem</a> · <a href="https://github.com/s-malinowski/ExfilScout/releases">Release notes</a> · <a href="https://github.com/s-malinowski/ExfilScout">Source code</a> · <a href="https://github.com/s-malinowski/ExfilScout/blob/main/THIRD_PARTY.md">Licences</a><br>Independent fan project, not affiliated with Battlestate Games. Game data and maps from <a href="https://tarkov.dev">tarkov.dev</a>.</section></footer>
 </main>
 <script>
-// The installer's name carries the version, so ask GitHub for the newest one. If that fails, the button still opens the release page.
+// The installer's name carries the version, so ask GitHub for the newest one. If that fails, the buttons still open the release page.
 fetch("https://api.github.com/repos/s-malinowski/ExfilScout/releases/latest").then(r => r.json()).then(r => {
   const exe = r.assets.find(a => a.name.endsWith("-setup.exe"));
-  if (exe) document.getElementById("dl").href = exe.browser_download_url;
+  if (!exe) return;
+  for (const a of document.querySelectorAll(".dl")) a.href = exe.browser_download_url;
+  for (const v of document.querySelectorAll(".ver")) v.textContent = `Version ${r.tag_name.replace("v", "")}, ${(exe.size / 1e6).toFixed(1)} MB · `;
 }).catch(() => {});
 </script>
 </html>
