@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExfilScout: free Escape from Tarkov companion for Windows</title>
+<meta name="description" content="Free, open source Tarkov companion: live map, task tracking, price check and overlays. No account.">
+<meta property="og:title" content="ExfilScout: free Escape from Tarkov companion">
+<meta property="og:description" content="Live map, task tracking, price check and overlays. No account.">
+<meta property="og:image" content="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:dark;--bg:#121413;--panel:#1a1d1c;--line:#333938;--text:#e9e7e0;--dim:#a0a39d;--mark:#3fb39a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:48px 20px}
+h1,h2{font-family:Bahnschrift,"Segoe UI",sans-serif;line-height:1.2}
+h1{font-size:2.6rem;margin:12px 0 4px}
+h2{font-size:1.1rem;margin:0 0 4px;color:var(--mark)}
+header,footer{text-align:center}
+p{margin:0 0 12px}
+.dim,footer{color:var(--dim);font-size:.9rem}
+a{color:var(--mark)}
+.btn{display:inline-block;margin:8px 4px;padding:12px 24px;border-radius:6px;border:1px solid var(--mark);text-decoration:none;font-weight:600}
+.btn.main{background:var(--mark);color:var(--bg)}
+img{max-width:100%;height:auto;display:block;margin:auto;border:1px solid var(--line);border-radius:6px}
+section{margin-top:48px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.shots{align-items:center}
+</style>
+<main>
+<header>
+  <img src="icon.svg" alt="" width="72" height="72" style="border:0">
+  <h1>ExfilScout</h1>
+  <p>Free Escape from Tarkov companion for Windows.<br><span class="dim">Open source. No account, no subscription.</span></p>
+  <a class="btn main" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
+  <a class="btn" href="https://github.com/s-malinowski/ExfilScout">Source code</a>
+  <p class="dim">The installer is not signed, so SmartScreen may warn: <b>More info → Run anyway</b>.</p>
+</header>
+
+<section><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png" alt="Customs map with active tasks and a route to one of them"></section>
+
+<section class="grid">
+  <div class="card"><h2>Live map</h2>Your position from in-game screenshots, task spots, extracts and the way there.</div>
+  <div class="card"><h2>Tasks</h2>Read from the game's logs. Plan a raid and see what to bring.</div>
+  <div class="card"><h2>Price check</h2>Point at an item: keep, use or sell, and why.</div>
+  <div class="card"><h2>Stash</h2>Alt+S marks what to keep and what to sell.</div>
+  <div class="card"><h2>Guns</h2>Builds for your budget and for Gunsmith tasks.</div>
+  <div class="card"><h2>Squad</h2>See each other on the map over your home network.</div>
+</section>
+
+<section class="grid shots">
+  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/price.png" alt="Price check card">
+  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png" alt="Minimap overlay">
+  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/compass.png" alt="Compass overlay">
+</section>
+<section><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/guns.png" alt="Gun builder"></section>
+
+<section class="card">
+  <h2>Is it safe?</h2>
+  <p>It reads the game's log files and screenshots, and pictures of your screen for the price check and stash marks. It never touches game memory, network traffic or game files.</p>
+  Battlestate Games has not approved this app. Use it at your own risk.
+</section>
+
+<footer><section>Independent fan project, not affiliated with Battlestate Games.<br>Game data and maps from <a href="https://tarkov.dev">tarkov.dev</a>. <a href="https://github.com/s-malinowski/ExfilScout/blob/main/THIRD_PARTY.md">Licences</a></section></footer>
+</main>
+</html>
