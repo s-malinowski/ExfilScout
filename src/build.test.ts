@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assemble, audit, bill, clashes, curve, decode, encode, fulfil, match, missing, mounted, optimize, pricer, stats, type Goal, type Need, type Node, type Order, type Prices, type Want } from "./build.ts";
+import { assemble, audit, bill, clashes, curve, decode, encode, fulfil, match, missing, mounted, optimize, pricer, stats, swap, type Goal, type Need, type Node, type Order, type Prices, type Want } from "./build.ts";
 import type { Item } from "./data.ts";
 import type { Access } from "./logic.ts";
 
@@ -101,6 +101,24 @@ test("a gun is found by what it has to do", () => {
     [[50100, undefined], [80900, "good"], [55100, undefined], undefined, [50100, "dear"], undefined, undefined, undefined, undefined, undefined]);
   const nobody = (any: boolean) => match(a, items.found, { armor: 4, auto: false, zoom: 0, silencer: false, rounds: 0, kind: "", caliber: "c", budget: 0, any }, pricer(a, any));
   assert.deepEqual([nobody(false), nobody(true)?.root.parts.mod_barrel.id, nobody(true)?.bill.unsold, nobody(true)?.bill.total], [undefined, "unsold", 1, 0]);
+});
+
+test("a sight does not count in the numbers, and the one asked for is mounted", () => {
+  const slot = (nameId: string, allowedItems: string[]) => ({ id: nameId, nameId, name: nameId, required: false, filters: { allowedItems } });
+  const item = (id: string, categories: string[], properties: object) => ({ id, name: id, types: ["mods"], weight: 1, categories, properties }) as unknown as Item;
+  const items = Object.fromEntries([
+    item("gun", [], { ergonomics: 50, recoilVertical: 100, recoilHorizontal: 200, slots: [slot("mod_scope", ["ring", "dot"]), slot("mod_stock", ["stock"])] }), item("stock", [], { ergonomics: 5, recoilModifier: -0.1 }),
+    item("ring", ["55818b224bdc2dde698b456f"], { ergonomics: -2, slots: [slot("mod_scope", ["far", "unsold"])] }), item("dot", [], { propertiesType: "ItemPropertiesScope", ergonomics: -1 }),
+    item("far", [], { propertiesType: "ItemPropertiesScope", ergonomics: -9, recoilModifier: -0.2, zoomLevels: [[8]], slots: [slot("mod_tactical", ["eyecup"])] }), item("eyecup", ["5a74651486f7744e73386dd1"], { ergonomics: 30 }), item("unsold", [], { propertiesType: "ItemPropertiesScope", ergonomics: -3 }),
+  ].map((i) => [i.id, i]));
+  const prices: Prices = { of: (id) => ({ cost: id === "unsold" ? 0 : 1000, via: id === "unsold" ? "none" : "trader" }), starts: [{ source: { cost: 1000, via: "trader" }, free: [] }] };
+  const find = (w: Partial<Want>) => { const f = optimize(items, "gun", { goal: "balanced", budget: 0, point: 0, zoom: 0, silencer: false, rounds: 0, pins: {}, ...w }, prices); return f && "root" in f ? f.root : undefined; };
+  const on = (w: Partial<Want>) => { const f = find(w); return f && mounted(f).map((n) => n.id).sort().join(); };
+  assert.deepEqual([on({}), on({ zoom: 1 }), on({ sight: "far" }), on({ sight: "unsold" }), on({ sight: "far", goal: "price" }), on({ sight: "far", pins: { "gun/mod_scope": "dot" } })], ["stock", "dot,stock", "far,ring,stock", "ring,stock,unsold", "far,ring", undefined]);
+  const s = stats(items, find({ sight: "far" })!), all = stats(items, find({ sight: "far" })!, true);
+  const cup = swap(items, find({ sight: "far" })!, ["mod_scope", "mod_scope", "mod_tactical"], "eyecup");
+  assert.deepEqual([stats(items, cup).ergonomics, stats(items, cup, true).ergonomics], [55, 74]);
+  assert.deepEqual([s.ergonomics, Math.round(s.vertical), s.weight, all.ergonomics, Math.round(all.vertical)], [55, 90, 4, 44, 70]);
 });
 
 test("the curve only shows builds that give more for more money, from the cheapest to the best", () => {

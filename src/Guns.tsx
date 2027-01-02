@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { assemble, audit, bill, clashes, decode, encode, guns, match, missing, mounted, order, pinKey, pinned, pricer, prices, reach, required, slots, stats, swap, unpinned, zoom, type Goal, type Match, type Need, type Node, type Order, type Prices, type Step, type Want } from "./build";
+import { aims, assemble, audit, bill, clashes, decode, encode, guns, match, missing, mounted, optic, order, pinKey, pinned, pricer, prices, reach, required, slots, stats, swap, unpinned, zoom, type Goal, type Match, type Need, type Node, type Order, type Prices, type Step, type Want } from "./build";
 import type { Answer, Ask } from "./curve";
 import type { Game, Item, Objective, Slot, Task } from "./data";
 import { calibers, gunsNamed, has, type Source } from "./logic";
@@ -164,14 +164,17 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
   const p = build.any ? every : mine;
   const source = (id: string): Source => { const s = p.of(id); return s.via === "none" ? every.of(id) : s; };
   const start = useMemo(() => factory(items, gun), [items, gun]);
-  const now = stats(items, root), was = stats(items, start), cost = bill(p, root);
+  const now = stats(items, root, !!asks), was = stats(items, start, !!asks), cost = bill(p, root);
   const lacks = missing(items, root), clash = clashes(items, root)[0];
   const mags = [...new Set(slots(gun).find((s) => s.nameId === "mod_magazine")?.filters.allowedItems.map((i) => items[i]?.properties?.capacity ?? 0))].sort((a, b) => a - b);
+  const sights = useMemo(() => [...reach(items, gun.id)].map((id) => items[id]).filter(optic).sort((a, b) => zoom(a) - zoom(b) || a.name.localeCompare(b.name, "en", { numeric: true })), [items, gun]);
+  /** A zoom or one sight. A sight or mount kept by hand would be in the way of the one asked for now. */
+  const aim = (v: string) => set(items[v] ? { sight: v, zoom: 0, pins: Object.fromEntries(Object.entries(want.pins).filter(([k, id]) => (items[id] ? !aims(items, items[id]) || (!optic(items[id]) && !slots(items[id]).length) : !k.includes("/mod_scope")))) } : { sight: undefined, zoom: Number(v) });
   const from = cost.start.source.via === "none" ? every.starts.reduce((a, b) => (b.source.cost < a.source.cost ? b : a)) : cost.start;
   const out = cost.buy.filter((b) => b.source.via === "none").length;
   const rounds = (gun.properties!.allowedAmmo ?? []).map((id) => items[id]).filter((i) => i?.properties?.penetrationPower).sort((a, b) => b.properties!.penetrationPower! - a.properties!.penetrationPower!);
 
-  const pick = (path: string[], id?: string) => { const next = swap(items, root, path, id); setOpen(undefined); save({ root: next, want: { ...want, pins: pinned(want.pins, next, path) } }); };
+  const pick = (path: string[], id?: string) => { const next = swap(items, root, path, id), old = path.reduce<Node | undefined>((n, s) => n?.parts[s], root)?.id; setOpen(undefined); save({ root: next, want: { ...want, sight: old === want.sight ? undefined : want.sight, pins: pinned(want.pins, next, path) } }); };
 
   const parts = (n: Node, path: string[]): { part: Node; parent: Node; s: Slot; at: string[] }[] => slots(items[n.id]).filter((s) => n.parts[s.nameId]).flatMap((s) => { const part = n.parts[s.nameId], at = [...path, s.nameId]; return [{ part, parent: n, s, at }, ...parts(part, at)]; });
   const holes = (n: Node, path: string[]): { parent: Node; s: Slot; at: string[] }[] => slots(items[n.id]).flatMap((s) => { const at = [...path, s.nameId]; return n.parts[s.nameId] ? holes(n.parts[s.nameId], at) : [{ parent: n, s, at }]; });
@@ -184,7 +187,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
         <ul>{all.map(({ part: n, parent, s: slot, at }) => {
           const i = items[n.id], keep = want.pins[pinKey(parent.id, slot.nameId)] === n.id;
           return <li key={at.join("/")} className={keep ? "kept" : ""}>
-            <button title={`${i.name}\nOn ${items[parent.id].name}`} onClick={() => setOpen(at)}><Icon item={i} size={64} /><small>{slot.name}</small><span>{i.name}</span><Effect e={ergo(i)} r={kick(i)}>{i.properties?.capacity && <i>{i.properties.capacity} rounds</i>}</Effect></button>
+            <button title={`${i.name}\nOn ${items[parent.id].name}`} onClick={() => setOpen(at)}><Icon item={i} size={64} /><small>{slot.name}</small><span>{i.name}</span><Effect e={asks || !aims(items, i) ? ergo(i) : 0} r={asks || !aims(items, i) ? kick(i) : 0}>{i.properties?.capacity && <i>{i.properties.capacity} rounds</i>}</Effect></button>
             <button className="keep" aria-pressed={keep} aria-label={`Keep ${i.name}`} title={keep ? "Kept: the search leaves it alone. Press to let it go" : "Keep this part when looking for the best build"} onClick={() => save({ want: { ...want, pins: keep ? unpinned(want.pins, root, at) : pinned(want.pins, root, at) } })}>{keep ? "★" : "☆"}</button>
           </li>;
         })}</ul>
@@ -203,7 +206,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
         <button className="back" title="Back to all guns" aria-label="Back to all guns" onClick={onBack}><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M15 9H3M8 4 3 9l5 5" /></svg></button>
         <Photo items={items} gun={gun} />
         <div className="title"><h2>{gun.shortName}</h2><small>{job && <><button className="link" onClick={() => openTask(job.task.id)}>{job.task.name}</button>, </>}{kind(game, gun)}, {gun.properties!.fireModes?.map((f) => FIRE[f] ?? f).join(", ")}, {gun.properties!.fireRate} rpm</small></div>
-        <Stat label="Ergonomics" value={now.ergonomics} was={was.ergonomics} max={100} best={now.ergonomics > 100 ? "Only the first 100 count in the game" : undefined} />
+        <Stat label="Ergonomics" value={now.ergonomics} was={was.ergonomics} max={100} best={now.ergonomics > 100 ? "Only the first 100 count in the game" : asks ? undefined : "Without the sight"} />
         <Stat label="Vertical recoil" value={now.vertical} was={was.vertical} max={gun.properties!.recoilVertical! * 1.1} less />
         <Stat label="Horizontal recoil" value={now.horizontal} was={was.horizontal} max={gun.properties!.recoilHorizontal! * 1.1} less />
         <div className="sums"><b>{rub(cost.total)}</b><small>{now.weight.toFixed(2)} kg, {now.rounds ? `${now.rounds} rounds` : "no magazine"}</small></div>
@@ -223,7 +226,7 @@ function Builder({ game, build, job, saved, onSave, onBack }: { game: Game; buil
             {goal !== "price" && <>
               <label className="ask"><span>Max price, ₽</span><input type="number" min={0} step={10000} placeholder="any" value={want.budget || ""} onChange={(e) => set({ budget: Math.max(0, Number(e.target.value) || 0) }, 500)} /></label>
             </>}
-            <label className="ask"><span>Sight</span><select value={want.zoom} onChange={(e) => set({ zoom: Number(e.target.value) })}>{SIGHTS.map(([n, l]) => <option key={n} value={n}>{n > 1 ? `${l} or more` : l}</option>)}</select></label>
+            <label className="ask"><span>Sight</span><select value={want.sight ?? want.zoom} onChange={(e) => aim(e.target.value)}>{SIGHTS.map(([n, l]) => <option key={n} value={n}>{n > 1 ? `${l} or more` : l}</option>)}{[["1x", sights.filter((i) => zoom(i) === 1)] as const, ["Zoom", sights.filter((i) => zoom(i) > 1)] as const].map(([l, list]) => list.length > 0 && <optgroup key={l} label={l}>{list.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</optgroup>)}</select></label>
             {mags.length > 1 && <label className="ask"><span>Magazine</span><select value={want.rounds > mags[0] ? want.rounds : 0} onChange={(e) => set({ rounds: Number(e.target.value) })}><option value={0}>Any</option>{mags.slice(1).map((n) => <option key={n} value={n}>{n} or more</option>)}</select></label>}</>}
             <div className="switches">{!asks && <button aria-pressed={want.silencer} onClick={() => set({ silencer: !want.silencer })}><Glyph n="silencer" />Silencer</button>}<button aria-pressed={!build.any} title="With your trader levels, finished tasks and flea market access" onClick={() => seek({ any: !build.any })}><Glyph n="cart" />Can buy</button><button aria-pressed={build.owned} title="Count only the parts, not the gun" onClick={() => seek({ owned: !build.owned })}>Own the gun</button></div>
             {best && same(best, root) ? <p role="status" className="found">✓ {asks ? "Cheapest for this task" : "Best for these choices"}</p> : <button className="main big" disabled={busy} onClick={() => seek()}>{busy ? "Looking…" : asks ? "Find cheapest build" : "Find best build"}</button>}
@@ -279,7 +282,7 @@ function Curve({ items, gun, want, prices: p, root, onPick }: { items: Game["ite
     let last: Step[] = [];
     const since = performance.now();
     return search(items, gun.id, want, p, ({ steps: s, done }) => { if (s) last = s; if (done || performance.now() - since > 300) setSteps(last); if (done) setBusy(false); }, { points: POINTS });
-  }, [items, gun, p, want.goal, want.zoom, want.silencer, want.rounds, pins]);
+  }, [items, gun, p, want.goal, want.zoom, want.sight, want.silencer, want.rounds, pins]);
 
   const most = steps.at(-1)?.gain || 1;
   return (
@@ -312,13 +315,13 @@ function Picker({ game, build, path, source, onPick, onClose }: { game: Game; bu
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); box.current?.querySelector("input")?.focus(); }, []);
   const parent = path.slice(0, -1).reduce((n, s) => n.parts[s], root), slot = slots(items[parent.id]).find((s) => s.nameId === path.at(-1))!, now = items[parent.parts[slot.nameId]?.id ?? ""];
-  const base = stats(items, root);
+  const whole = !!build.task, base = stats(items, root, whole);
   const rows = useMemo(() => slot.filters.allowedItems.filter((id) => items[id]).map((id) => {
-    const next = swap(items, root, path, id), s = stats(items, next), foe = clashes(items, next).find((c) => c.includes(id))?.find((c) => c !== id);
+    const next = swap(items, root, path, id), s = stats(items, next, whole), foe = clashes(items, next).find((c) => c.includes(id))?.find((c) => c !== id);
     return { i: items[id], from: source(id), foe: foe && items[foe], e: s.ergonomics - base.ergonomics, r: ((s.vertical - base.vertical) / items[root.id].properties!.recoilVertical!) * 100 };
   }), [items, root, path, slot, source, base]);
   const score = (x: (typeof rows)[number]) => (sort === "price" ? -(x.from.cost || 1e9) : sort === "recoil" ? -x.r + x.e / 20 : sort === "ergonomics" ? x.e - x.r / 20 : x.e - x.r);
-  const shown = rows.filter((x) => has(x.i.name, query)).sort((a, b) => Number(!!a.foe) - Number(!!b.foe) || score(b) - score(a));
+  const shown = rows.filter((x) => has(x.i.name, query)).sort((a, b) => Number(!!a.foe) - Number(!!b.foe) || score(b) - score(a) || (a.from.cost || 1e9) - (b.from.cost || 1e9));
   return (
     <dialog ref={box} className="picker" aria-label={`Choose: ${slot.name}`} onClose={onClose} onClick={(e) => e.target === box.current && box.current.close()}>
       <div>
@@ -327,8 +330,8 @@ function Picker({ game, build, path, source, onPick, onClose }: { game: Game; bu
         {now && <p>vs <b>{now.name}</b></p>}
         <ul>{shown.map(({ i, from, foe, e, r }) => <li key={i.id}><button aria-pressed={now?.id === i.id} disabled={!!foe} onClick={() => onPick(i.id)}>
           <Icon item={i} size={48} />
-          <span>{i.name}{foe ? <small>Clashes with {foe.name}</small> : now?.id === i.id ? <small>mounted</small> : <Effect e={e} r={r}>{Math.abs(e) <= 0.04 && Math.abs(r) <= 0.04 && <i>same as now</i>}{zoom(i) > 1 && <i>{zoom(i)}x zoom</i>}{i.properties?.capacity && <i>{i.properties.capacity} rounds</i>}</Effect>}</span>
-          <span className="cost">{from.via !== "none" && <b>{rub(from.cost)}</b>}<small className={from.locked || from.via === "none" ? "minus" : ""}>{from.locked && <Glyph n="lock" />}{where(game, from)}</small>{from.via !== "none" && points(i) > 0 && <small>{rub(from.cost / points(i))}/pt</small>}</span>
+          <span>{i.name}{foe ? <small>Clashes with {foe.name}</small> : now?.id === i.id ? <small>mounted</small> : <Effect e={e} r={r}>{Math.abs(e) <= 0.04 && Math.abs(r) <= 0.04 && (whole || !aims(items, i)) && <i>same as now</i>}{zoom(i) > 1 && <i>{zoom(i)}x zoom</i>}{i.properties?.capacity && <i>{i.properties.capacity} rounds</i>}</Effect>}</span>
+          <span className="cost">{from.via !== "none" && <b>{rub(from.cost)}</b>}<small className={from.locked || from.via === "none" ? "minus" : ""}>{from.locked && <Glyph n="lock" />}{where(game, from)}</small>{from.via !== "none" && (whole || !aims(items, i)) && points(i) > 0 && <small>{rub(from.cost / points(i))}/pt</small>}</span>
         </button></li>)}</ul>
         {!shown.length && <p className="empty">No part has that name.</p>}
       </div>

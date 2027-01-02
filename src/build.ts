@@ -8,13 +8,13 @@ export type Pins = Record<string, string>;
 export type Goal = "recoil" | "balanced" | "ergonomics" | "price";
 /**
  * `point`: the most one point (+1 ergonomics or -1% recoil) may cost, 0 is any price.
- * `zoom`: 0 needs no sight, 1 any red dot or scope, more a scope with at least that zoom.
+ * `zoom`: 0 needs no sight, 1 any red dot or scope, more a scope with at least that zoom. `sight`: this very one.
  */
-export type Want = { goal: Goal; budget: number; point: number; zoom: number; silencer: boolean; rounds: number; pins: Pins };
+export type Want = { goal: Goal; budget: number; point: number; zoom: number; sight?: string; silencer: boolean; rounds: number; pins: Pins };
 
 /** Points per rouble, only to choose between equal builds: 100,000 roubles weigh a hundredth of a point. */
 const HAIR = 1e-7;
-const SILENCER = "550aa4cd4bdc2dd8348b456c", IRON = "55818ac54bdc2d5b648b456e", MOUNT = "55818b224bdc2dde698b456f";
+const SILENCER = "550aa4cd4bdc2dd8348b456c", IRON = "55818ac54bdc2d5b648b456e", MOUNT = "55818b224bdc2dde698b456f", AUXILIARY = "5a74651486f7744e73386dd1";
 type Items = Record<string, Item>;
 
 /** Chambers and revolver cylinders hold rounds, not parts. */
@@ -23,6 +23,16 @@ export const slots = (i?: Item): Slot[] => (i?.properties?.slots ?? []).filter((
 export const required = (i: Item, s: Slot) => s.required || (s.nameId === "mod_magazine" && i.types.includes("gun"));
 /** Mounts made only to hold a sight. Some add a point of ergonomics even when empty, but nobody wants that on a gun. */
 export const holder = (i: Item) => i.categories.includes(MOUNT) && slots(i).length > 0 && slots(i).every((s) => s.nameId.startsWith("mod_scope"));
+const scope = (i: Item) => i.properties?.propertiesType === "ItemPropertiesScope";
+/** A red dot or a scope, not iron sights. */
+export const optic = (i: Item) => scope(i) && !i.categories.includes(IRON);
+const hoods = new WeakMap<Items, Set<string>>();
+/** Sights, what only holds them, and their eyecups and shades. They are a matter of taste, so they do not count when builds are compared. */
+export function aims(items: Items, i: Item): boolean {
+  let on = hoods.get(items);
+  if (!on) hoods.set(items, (on = new Set(Object.values(items).filter(scope).flatMap((s) => slots(s).filter((x) => x.nameId.startsWith("mod_tactical")).flatMap((x) => x.filters.allowedItems)).filter((id) => items[id]?.categories.includes(AUXILIARY)))));
+  return scope(i) || holder(i) || on.has(i.id);
+}
 export const guns = (items: Items) => Object.values(items).filter((i) => i.properties?.propertiesType === "ItemPropertiesWeapon" && slots(i).length).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 export const zoom = (i: Item) => Math.max(1, ...(i.properties?.zoomLevels ?? []).flat());
 export const pinKey = (parent: string, slot: string) => `${parent}/${slot}`;
@@ -30,14 +40,15 @@ export const pinKey = (parent: string, slot: string) => `${parent}/${slot}`;
 /** All mounted parts, without the gun itself. */
 export const mounted = (n: Node): Node[] => Object.values(n.parts).flatMap((p) => [p, ...mounted(p)]);
 
-export function stats(items: Items, root: Node) {
+/** Ergonomics and recoil leave the sight out. Tasks measure the whole gun, so they ask for it `all`. */
+export function stats(items: Items, root: Node, all = false) {
   const gun = items[root.id].properties!;
-  const parts = mounted(root).map((n) => items[n.id]);
-  const sum = (of: (i: Item) => number | undefined) => parts.reduce((s, i) => s + (of(i) ?? 0), 0);
+  const parts = mounted(root).map((n) => items[n.id]), counted = all ? parts : parts.filter((i) => !aims(items, i));
+  const sum = (of: (i: Item) => number | undefined, from = counted) => from.reduce((s, i) => s + (of(i) ?? 0), 0);
   const recoil = 1 + sum((i) => i.properties?.recoilModifier);
   return {
     ergonomics: gun.ergonomics! + sum((i) => i.properties?.ergonomics), vertical: gun.recoilVertical! * recoil, horizontal: gun.recoilHorizontal! * recoil,
-    weight: items[root.id].weight + sum((i) => i.weight), rounds: parts.find((i) => i.properties?.propertiesType === "ItemPropertiesMagazine")?.properties?.capacity,
+    weight: items[root.id].weight + sum((i) => i.weight, parts), rounds: parts.find((i) => i.properties?.propertiesType === "ItemPropertiesMagazine")?.properties?.capacity,
   };
 }
 
@@ -145,18 +156,20 @@ type Extra = { has: ((i: Item) => boolean)[]; may: (i: Item) => boolean };
 /** Finds best builds of one gun for given part prices. */
 export function solver(items: Items, gun: string, cost: Cost, w: Want, extra?: Extra) {
   const tests = [...(extra?.has ?? [])];
-  if (w.zoom) tests.push((i) => i.properties?.propertiesType === "ItemPropertiesScope" && !i.categories.includes(IRON) && zoom(i) >= w.zoom);
+  if (w.zoom) tests.push((i) => optic(i) && zoom(i) >= w.zoom);
+  if (w.sight) tests.push((i) => i.id === w.sight);
   if (w.silencer) tests.push((i) => i.categories.includes(SILENCER));
   const flags = (i: Item) => tests.reduce((f, t, n) => f | (t(i) ? 1 << n : 0), 0), need = (1 << tests.length) - 1;
-  const pinned = new Set(Object.values(w.pins));
+  // A sight chosen by name counts as chosen by hand: it goes on even when nobody sells it.
+  const pinned = new Set([...Object.values(w.pins), w.sight]);
   const all = rivals(items);
   const within = new Set([gun]);
   for (const id of within) for (const s of slots(items[id])) for (const c of s.filters.allowedItems) if (items[c] && (pinned.has(c) || cost(c) !== undefined)) within.add(c);
   const known = new Map([...within].map((id) => [id, new Set([...(all.get(id) ?? [])].filter((o) => within.has(o)))]));
   const shape = (i: Item) => slots(i).map((s) => s.id).join();
   const traits = new Map([...within].map((id) => {
-    const i = items[id];
-    return [id, { e: i.properties?.ergonomics ?? 0, r: i.properties?.recoilModifier ?? 0, c: cost(id) ?? 0, w: extra ? i.weight : 0, f: flags(i), s: shape(i), odd: !!i.conflictingSlotIds?.length, not: known.get(id)! }] as const;
+    const i = items[id], counts = !!extra || !aims(items, i);
+    return [id, { e: (counts && i.properties?.ergonomics) || 0, r: (counts && i.properties?.recoilModifier) || 0, c: cost(id) ?? 0, w: extra ? i.weight : 0, f: flags(i), s: shape(i), odd: !!i.conflictingSlotIds?.length, not: known.get(id)! }] as const;
   }));
   /** Whether `a` can stand in for `b` in every build and is never worse. */
   const beats = (x: string, y: string) => {
@@ -170,7 +183,7 @@ export function solver(items: Items, gun: string, cost: Cost, w: Want, extra?: E
     const key = s.filters.allowedItems.join() + (s.nameId === "mod_magazine");
     let list = kept.get(key);
     if (list) return list;
-    const can = s.filters.allowedItems.filter((c) => items[c] && cost(c) !== undefined && (!extra || extra.may(items[c])) && !(s.nameId === "mod_magazine" && (items[c].properties?.capacity ?? 0) < w.rounds));
+    const can = s.filters.allowedItems.filter((c) => items[c] && (c === w.sight || cost(c) !== undefined) && (!extra || extra.may(items[c])) && !(s.nameId === "mod_magazine" && (items[c].properties?.capacity ?? 0) < w.rounds));
     list = [];
     for (const c of can) if (!list.some((k) => beats(k, c))) list = [...list.filter((k) => !beats(c, k)), c];
     kept.set(key, list);
@@ -328,7 +341,7 @@ export const order = (o: Objective): Order => ({ parts: o.containsAll ?? [], kin
 
 /** Everything a task can measure on a gun. Its recoil is both kinds added up, its distance is that of the best sight. */
 export function measure(items: Items, root: Node): Record<string, number> {
-  const s = stats(items, root), gun = items[root.id], parts = mounted(root).map((n) => items[n.id]);
+  const s = stats(items, root, true), gun = items[root.id], parts = mounted(root).map((n) => items[n.id]);
   // The longest part on each side counts, and some parts add up on top of that.
   const grown = (sides: string[]) => sides.reduce((sum, side) => {
     const by = (forced: boolean) => parts.filter((i) => !!i.properties?.increaseSizeForced === forced).map((i) => i.properties?.increaseSize?.[side] ?? 0);
@@ -379,7 +392,7 @@ export function fulfil(items: Items, gun: string, o: Order, pins: Pins, p: Price
     for (let n = 0, step = 4; n < 24; n++, step = 1 + (step - 1) * 0.85) {
       const f = solve(price[0], price[1], Infinity, 1, price[2]);
       if (!f) { low = Infinity; break; }
-      const s = stats(items, f.root), got = [s.ergonomics, (1 - (s.vertical + s.horizontal) / base) * 100, -s.weight];
+      const s = stats(items, f.root, true), got = [s.ergonomics, (1 - (s.vertical + s.horizontal) / base) * 100, -s.weight];
       const extra = [g.properties!.ergonomics!, 0, -g.weight];
       low = Math.max(low, start.source.cost - (f.value - f.cost - price.reduce((x, y, k) => x + (y ? y * (goals[k] - extra[k]) : 0), 0)));
       seen.set(JSON.stringify(f.root), built(f.root));
