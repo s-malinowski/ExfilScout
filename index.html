@@ -13,7 +13,7 @@
 :root{color-scheme:dark;--bg:#121413;--panel:#1a1d1c;--line:#333938;--text:#e9e7e0;--dim:#a0a39d;--mark:#3fb39a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:960px;margin:auto;padding:48px 20px}
+main{max-width:1200px;margin:auto;padding:48px 20px}
 h1,h2{font-family:Bahnschrift,"Segoe UI",sans-serif;line-height:1.2}
 h1{font-size:2.6rem;margin:12px 0 4px}
 h2{font-size:1.1rem;margin:0 0 4px;color:var(--mark)}
@@ -27,7 +27,11 @@ img{max-width:100%;height:auto;display:block;margin:auto;border:1px solid var(--
 section{margin-top:48px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
-.shots{align-items:center}
+.feature{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:center}
+.feature:nth-of-type(even)>div{order:2}
+figure{margin:0;display:grid;gap:8px;text-align:center}
+ul{margin:0;padding-left:18px}li{margin-bottom:6px}
+@media(max-width:700px){.feature{grid-template-columns:1fr}.feature:nth-of-type(even)>div{order:0}}
 </style>
 <main>
 <header>
@@ -39,23 +43,54 @@ section{margin-top:48px}
   <p class="dim">The installer is not signed, so SmartScreen may warn: <b>More info → Run anyway</b>.</p>
 </header>
 
-<section><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png" alt="Customs map with active tasks and a route to one of them"></section>
-
+<section class="feature">
+  <div><h2>Live map</h2><ul><li>Your position after each in-game screenshot.</li><li>Task spots, extracts, bosses, locks, hazards and loot.</li><li>Guide me leads around walls, up stairs and past locked rooms, and says which key a door needs.</li></ul></div>
+  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png"><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/map.png" alt="Customs map with active tasks and a route to one of them" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Alt+S: keep or sell</h2><ul><li>Open your stash, a case or the stash search and press Alt+S.</li><li><b>Keep</b>: a task, the hideout or a key still needs it, and how many.</li><li><b>Sell</b>: where and for how much.</li><li><b>Check</b>: the name could mean two things.</li><li>Looks for the found-in-raid tick, and reads the screen again after you scroll.</li></ul></div>
+  <figure><a href="img/stash.png"><img src="img/stash.png" alt="Keep and sell marks on stash items" loading="lazy"></a><figcaption class="dim">The app's marks over an example grid.</figcaption></figure>
+</section>
+<section class="feature">
+  <div><h2>Alt+D: price check</h2><ul><li>Point at an item and press a key, or just hover.</li><li>Says to keep, use or sell it, and why.</li><li>Flea price, best trader, 48-hour trend, tasks, hideout and barters.</li><li>For ammo also penetration, damage and bleeding.</li></ul></div>
+  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/price.png"><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/price.png" alt="Price check card" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Raid planner</h2><ul><li>Ranks maps by what your tasks can finish there, unlock and pay.</li><li>Pick the tasks, get what to bring and the shortest order of stops up to an extract.</li><li>Your first screenshot reorders the stops from where you spawned.</li></ul></div>
+  <figure><a href="img/raids.png"><img src="img/raids.png" alt="Maps ranked by tasks and the task list for Customs" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Tasks</h2><ul><li>Accepted, finished and failed tasks are read from the game's logs.</li><li>Regular, PvE and seasonal characters are kept apart.</li><li>Guides with pictures from the Escape from Tarkov Wiki.</li></ul></div>
+  <figure><a href="img/tasks.png"><img src="img/tasks.png" alt="Task list with objectives and rewards" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Items</h2><ul><li>Everything your tasks and hideout still need, with found-in-raid marked.</li><li>Count what you already have.</li><li>Prices and what each item is needed for.</li></ul></div>
+  <figure><a href="img/items.png"><img src="img/items.png" alt="Items needed for tasks" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Ammo</h2><ul><li>Every round by caliber, with penetration, damage and bleeding.</li><li>Filter by the armor class it goes through or by what you can buy now.</li></ul></div>
+  <figure><a href="img/ammo.png"><img src="img/ammo.png" alt="Ammo table" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Guns</h2><ul><li>Say what the gun should do and your budget, get the guns that can.</li><li>Best build for recoil, ergonomics or price from parts you can buy.</li><li>Builds for Gunsmith tasks, and codes to share with friends.</li></ul></div>
+  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/guns.png"><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/guns.png" alt="Gun builder" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Gear</h2><ul><li>Body armor priced with the plates it needs, helmets and headsets.</li><li>Put a set together and see what cannot be worn at once, what it weighs and costs.</li></ul></div>
+  <figure><a href="img/gear.png"><img src="img/gear.png" alt="Body armor table" loading="lazy"></a></figure>
+</section>
+<section class="feature">
+  <div><h2>Overlays</h2><ul><li>Minimap with raid time left, square or round.</li><li>Compass strip with direction and distance to your goal and squad.</li><li>They stay above the game and leave the screen outside raids.</li></ul></div>
+  <figure><a href="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png"><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png" alt="Minimap overlay" loading="lazy"></a><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/compass.png" alt="Compass overlay" loading="lazy"></figure>
+</section>
 <section class="grid">
-  <div class="card"><h2>Live map</h2>Your position from in-game screenshots, task spots, extracts and the way there.</div>
-  <div class="card"><h2>Tasks</h2>Read from the game's logs. Plan a raid and see what to bring.</div>
-  <div class="card"><h2>Price check</h2>Point at an item: keep, use or sell, and why.</div>
-  <div class="card"><h2>Stash</h2>Alt+S marks what to keep and what to sell.</div>
-  <div class="card"><h2>Guns</h2>Builds for your budget and for Gunsmith tasks.</div>
-  <div class="card"><h2>Squad</h2>See each other on the map over your home network.</div>
+  <div class="card"><h2>Squad</h2>Up to ten players on the same home network see each other on the map.</div>
+  <div class="card"><h2>Phone</h2>The live map on your phone over your home network.</div>
+  <div class="card"><h2>Notifications</h2>Crafts, hideout timers and trader restocks, never during a raid.</div>
+  <div class="card"><h2>Keys</h2>Every key with its doors, tasks and price.</div>
+  <div class="card"><h2>Stats</h2>How often you survive, for each map.</div>
+  <div class="card"><h2>Your language</h2>Item names in eleven game languages.</div>
 </section>
-
-<section class="grid shots">
-  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/price.png" alt="Price check card">
-  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/minimap.png" alt="Minimap overlay">
-  <img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/compass.png" alt="Compass overlay">
-</section>
-<section><img src="https://raw.githubusercontent.com/s-malinowski/ExfilScout/main/docs/guns.png" alt="Gun builder"></section>
 
 <section class="card">
   <h2>Is it safe?</h2>
