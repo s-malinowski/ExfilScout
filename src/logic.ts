@@ -97,7 +97,7 @@ export function bartersWith(a: Access, id: string): { barter: Barter; count: num
   }).sort((x, y) => Number(y.open) - Number(x.open) || x.barter.minTraderLevel - y.barter.minTraderLevel);
 }
 
-export type Need = { item: string[]; left: number; total: number; fir: boolean; source: "quest" | "hideout"; id: string; key: string; active: boolean };
+export type Need = { item: string[]; left: number; total: number; fir: boolean; source: "quest" | "hideout"; id: string; key: string; active: boolean; /** A task on the way to the Kappa container wants it. */ kappa: boolean };
 
 /** Everything still to be collected. An objective that accepts several items is one need listing them all. */
 export function needs(game: Game, status: Record<string, Status>, docs: Docs): Need[] {
@@ -115,7 +115,7 @@ export function needs(game: Game, status: Record<string, Status>, docs: Docs): N
       // "Find" and "hand over" describe the same items, so only the hand-over counts.
       if (!item.length || !["giveItem", "findItem", "plantItem", "mark", "buildWeapon"].includes(o.type)) continue;
       if (o.type === "findItem" && handed.has(same(o))) continue;
-      add({ item, total: o.count ?? 1, fir: !!o.foundInRaid, source: "quest", id: t.id, key: o.id, active: status[t.id] === "active" });
+      add({ item, total: o.count ?? 1, fir: !!o.foundInRaid, source: "quest", id: t.id, key: o.id, active: status[t.id] === "active", kappa: t.kappaRequired });
     }
   }
   for (const s of Object.values(game.stations)) {
@@ -123,7 +123,7 @@ export function needs(game: Game, status: Record<string, Status>, docs: Docs): N
     for (const l of s.levels) {
       if (l.level <= built) continue;
       l.itemRequirements.forEach((r) =>
-        add({ item: [r.item], total: r.count, fir: !!r.attributes?.foundInRaid, source: "hideout", id: s.id, key: `${s.id}:${l.level}:${r.item}`, active: l.level === built + 1 }),
+        add({ item: [r.item], total: r.count, fir: !!r.attributes?.foundInRaid, source: "hideout", id: s.id, key: `${s.id}:${l.level}:${r.item}`, active: l.level === built + 1, kappa: false }),
       );
     }
   }

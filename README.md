@@ -23,6 +23,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 - **Gear**: body armor priced with the plates it needs, helmets and headsets side by side. Put a set together and see what cannot be worn at once, how far you hear, what it weighs and costs.
 - **How to get it**: click a locked offer to see the trader level, tasks, barter or craft that opens it.
 - **Keep or sell**: open your stash, a case or the stash search and press Alt+S. Every item gets a mark: keep (a task, the hideout or a key you still need, and how many), sell (where and for how much), or check when the name could mean two things. It looks for the found-in-raid tick as well, so flea market prices are only shown for items you can list there. It reads the picture again after you scroll.
+- **Kappa**: every item the Kappa container still needs is marked in the item lists, on the price card and in your stash, and the Items page lists them all.
 - **Where to go**: maps ranked by how many of your accepted tasks you can move forward there in one raid.
 - **Notifications**: Windows tells you when a craft, a timer, a station, the bitcoin farm or the water collector is done, and when a trader restocks whose offer you starred, but never during a raid. It can also tell you that a raid is about to start while you are in another window.
 - **Keys**: every key with the doors it opens, the tasks that need it, its price, and whether you have it.

@@ -34,6 +34,8 @@ test("needs do not count find and hand-over twice, also when the items come in a
   const stations = { s: { id: "s", levels: [{ level: 1, itemRequirements: [{ item: "y", count: 2 }] }, { level: 2, itemRequirements: [{ item: "y", count: 5 }] }] } };
   const n = needs({ tasks: { t }, stations } as any, { t: "active" }, { hideout: { s: 1 }, counts: { o2: 1 } });
   assert.deepEqual(n.map((x) => [x.key, x.left, x.fir]), [["o2", 2, true], ["s:2:y", 5, false]]);
+  const k = needs({ tasks: { t: { ...t, kappaRequired: true } }, stations } as any, { t: "locked" }, { hideout: { s: 1 } });
+  assert.deepEqual([...new Set(k.map((x) => `${x.source} ${x.kappa}`))], ["quest true", "hideout false"]);
 });
 
 test("craft profit charges consumed items, not tools, and picks the cheaper source", () => {

@@ -17,12 +17,12 @@ export function best(a: Access, i: Item, fir: boolean): { price: number; to: str
 }
 
 /** `fir`: how many of those left have to be found in raid. */
-type Want = { left: number; now: boolean; fir: number };
+type Want = { left: number; now: boolean; fir: number; kappa: boolean };
 /** How many of each item to keep for tasks and the hideout, by the same rule as the advice on the price card, with the keys that open task spots. */
 export function wanted(a: Access): Map<string, Want> {
   const out = new Map<string, Want>();
-  const add = (id: string, left: number, now: boolean, fir: boolean) => { const w = out.get(id); out.set(id, { left: (w?.left ?? 0) + left, now: now || !!w?.now, fir: (w?.fir ?? 0) + (fir ? left : 0) }); };
-  for (const n of needs(a.game, a.status, a.docs)) for (const id of n.item) if (a.game.items[id] && holding(a, a.game.items[id])(n)) add(id, n.left, n.active, n.fir);
+  const add = (id: string, left: number, now: boolean, fir: boolean, kappa = false) => { const w = out.get(id); out.set(id, { left: (w?.left ?? 0) + left, now: now || !!w?.now, fir: (w?.fir ?? 0) + (fir ? left : 0), kappa: kappa || !!w?.kappa }); };
+  for (const n of needs(a.game, a.status, a.docs)) for (const id of n.item) if (a.game.items[id] && holding(a, a.game.items[id])(n)) add(id, n.left, n.active, n.fir, n.kappa);
   const keys = new Map<string, boolean>();
   for (const t of Object.values(a.game.tasks)) {
     if (["complete", "failed"].includes(a.status[t.id]) || !sameFaction(t, a.docs)) continue;
@@ -47,7 +47,7 @@ export function judge(a: Access, spots: Spot<Item>[]): Omit<Stash, "key"> {
     const w = want.get(i.id);
     if (w) {
       const special = fir && take(`${i.id} fir`, w.fir);
-      if (special || take(i.id, w.left - w.fir)) return [{ x, y, kind: w.now ? "now" : "later", text: `Keep ${w.left}`, sub: special ? "FIR" : w.now ? "now" : "later" }];
+      if (special || take(i.id, w.left - w.fir)) return [{ x, y, kind: w.now ? "now" : "later", text: `Keep ${w.left}`, sub: w.kappa && (special || !w.fir) ? "Kappa" : special ? "FIR" : w.now ? "now" : "later" }];
     }
     const sales = found.map((f) => best(a, f, fir)).filter((s) => !!s).sort((p, q) => p.price - q.price), [s] = sales;
     if (!s || sales.length < found.length) return [{ x, y, kind: "price", text: found.length > 1 ? "?" : "no buyer" }];

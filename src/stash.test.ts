@@ -39,6 +39,9 @@ test("a found-in-raid tick decides about the flea market and about tasks", () =>
   const a = { game, docs: { level: 20 }, status: { now: "active" } as any };
   const { tags } = judge(a, spots), at0 = (cx: number) => tags.find((t) => Math.round(t.x - 4.4 - cx) === 0 && t.y < 3)!;
   assert.deepEqual([at0(0).text, at0(1).text], ["Not FIR", "Keep 1"], "the bought one does not count, the found one does");
+  game.tasks.now.kappaRequired = true;
+  const kappa = judge({ ...a, status: { now: "locked" } as any }, spots).tags.filter((t) => t.y < 3).sort((p, q) => p.x - q.x);
+  assert.deepEqual(kappa.slice(0, 2).map((t) => [t.kind, t.sub]), [["ask", "4.0k"], ["later", "Kappa"]], "only the found one counts for Kappa");
   const nuts = { ...list[1], avg24hPrice: 20000 };
   assert.deepEqual([best(a, nuts, true)?.to, best(a, nuts, false)?.to], ["Flea", "Therapist"]);
 });

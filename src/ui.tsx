@@ -40,6 +40,7 @@ const TYPES: Record<string, keyof typeof GLYPHS> = {
 export const typeGlyph = (type: string) => TYPES[type] ?? "star";
 /** A small picture that stands in for words. What it belongs to carries the name or title. */
 export const Glyph = ({ n }: { n: keyof typeof GLYPHS }) => <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={GLYPHS[n]} /></svg>;
+export const Kappa = () => <em className="kappa" title="Needed for the Kappa container">Kappa</em>;
 /** Longer explanations wait behind a question mark, for the mouse and the keyboard. */
 export const Info = ({ text }: { text: string }) => <span className="info" tabIndex={0} role="note" aria-label={text} data-tip={text}>?</span>;
 /** One choice out of a few, with an optional count on each. */

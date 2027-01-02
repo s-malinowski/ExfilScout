@@ -55,7 +55,7 @@ export function useLive(): { snap: Snap; prefs: MapPrefs; refused: string[]; nav
     const { verdict, reasons, slot } = advise({ game, docs, status }, item, squad.filter((m) => m.needs.includes(item.id)).map((m) => m.name));
     const mine = needs(game, status, docs).filter((n) => n.item.includes(item.id)).sort((a, b) => Number(b.active) - Number(a.active));
     setCard({
-      name: item.name, advice: { verdict, reasons: reasons.slice(0, 3) },
+      name: item.name, kappa: mine.some((n) => n.kappa), advice: { verdict, reasons: reasons.slice(0, 3) },
       prices: [...(round ? [["Penetration, damage", `${round.properties!.penetrationPower}, ${damage(round)}`] as [string, string], ...(bleeding(round) ? [["Light, heavy bleed", bleeds(round).join(", ")] as [string, string]] : [])] : []), ["Flea market", fleaPrice(item) ? [rub(fleaPrice(item)), trend(item)].filter(Boolean).join(", ") : "no offers"], ["Best trader", sell ? `${game.traders[sell.trader]?.name}, ${rub(sell.priceRUB)}` : "none"], ["Per slot", rub(slot)]],
       barters: bartersWith({ game, docs, status }, item.id).slice(0, 3).map(({ barter: b, count, open }) => `${count} × for ${game.items[b.offeredItem.item]?.shortName}, ${game.traders[b.trader]?.name} ${b.minTraderLevel}${open ? "" : ", locked"}`),
       needs: mine.slice(0, 4).map((n) => `${n.left} × ${n.source === "quest" ? game.tasks[n.id].name : `${game.stations[n.id].name} ${n.key.split(":")[1]}`}${n.fir ? ", found in raid" : ""}${n.active ? " (now)" : ""}`),

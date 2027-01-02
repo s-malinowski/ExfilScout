@@ -8,7 +8,7 @@ import { useNow } from "./Hideout";
 import { goalOf, MapView, MATES, type Card, type Shown, type Snap } from "./MapView";
 import { elsewhere } from "./mates";
 import type { Stash, Tag } from "./stash";
-import { rub } from "./ui";
+import { Kappa, rub } from "./ui";
 
 /** Overlay windows and phones draw what the main window publishes; they hold no game data of their own. */
 export function OverlayView({ kind }: { kind: "minimap" | "compass" | "item" | "stash" }) {
@@ -91,7 +91,7 @@ function StashOverlay({ stash }: { stash?: Stash }) {
 
 function ItemOverlay({ card }: { card?: Card }) {
   if (!card) return <div className="overlay-box item"><p className="empty">Point at an item in the game and press your price key</p></div>;
-  return <div className="overlay-box item"><h3>{card.name}</h3>{card.advice && <div className="advice"><b className={`verdict ${card.advice.verdict}`}>{card.advice.verdict}</b><ul>{card.advice.reasons.map((r) => <li key={r}>{r}</li>)}</ul></div>}<dl>{card.prices.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{card.needs.length ? <ul>{card.needs.map((n) => <li key={n}>{n}</li>)}</ul> : !card.advice && <p>Nothing needs this any more</p>}{!!card.barters?.length && <><h4>Barters</h4><ul>{card.barters.map((b) => <li key={b}>{b}</li>)}</ul></>}</div>;
+  return <div className="overlay-box item"><h3>{card.name} {card.kappa && <Kappa />}</h3>{card.advice && <div className="advice"><b className={`verdict ${card.advice.verdict}`}>{card.advice.verdict}</b><ul>{card.advice.reasons.map((r) => <li key={r}>{r}</li>)}</ul></div>}<dl>{card.prices.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{card.needs.length ? <ul>{card.needs.map((n) => <li key={n}>{n}</li>)}</ul> : !card.advice && <p>Nothing needs this any more</p>}{!!card.barters?.length && <><h4>Barters</h4><ul>{card.barters.map((b) => <li key={b}>{b}</li>)}</ul></>}</div>;
 }
 
 /** The minimap as set up: square or round, north up or turning with the player. Without a position there is nothing to turn. */

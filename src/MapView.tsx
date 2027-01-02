@@ -30,7 +30,7 @@ export type Mate = { id: string; name: string; map: string; /** Server session o
 /** `range`: metres to the edge of a minimap that turns. `scale`: of the compass. */
 export type Overlay = { opacity: number; range: number; scale: number; round: boolean; turn: boolean };
 export type Snap = { map: string; marks: Mark[]; areas: { title: string; outline: Vec[] }[]; size: number; position?: Position; target: Target[]; squad: Mate[]; session?: string; /** Why the squad is gone. */ lost?: string; overlay: Overlay; card?: Card; stash?: Stash; pins: Vec[]; zoom: number; idle: boolean; /** When the raid time runs out, in ms. */ ends?: number; route?: Route; guide?: Shown };
-export type Card = { name: string; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
+export type Card = { name: string; kappa?: boolean; prices: [string, string][]; needs: string[]; barters?: string[]; advice?: { verdict: string; reasons: string[] } };
 const SIDES: [L.Direction, number, number][] = [["bottom", 0, 12], ["top", 0, -12], ["right", 8, 0], ["left", -8, 0]];
 /** Colours of the squad, in the order of its members. */
 export const MATES = ["#ff9f6b", "#7cc7ff", "#d7a6ff", "#ffe27a", "#8ff0a4", "#ff8fb8", "#9fe8e0", "#c9d17b", "#b6b3ff", "#f0b7a0"];

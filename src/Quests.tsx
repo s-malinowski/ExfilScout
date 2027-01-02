@@ -4,7 +4,7 @@ import type { Objective, Task } from "./data";
 import { GuideView } from "./Guide";
 import { chain, has, ROUBLES, spots, taskMaps, type Status } from "./logic";
 import { useStore } from "./state";
-import { Badge, Bar, Counter, Face, Glyph, rub, STATUS, Tabs, typeGlyph } from "./ui";
+import { Badge, Bar, Counter, Face, Glyph, Kappa, rub, STATUS, Tabs, typeGlyph } from "./ui";
 
 export function Objectives({ task, onBuild }: { task: Task; onBuild?: (o: Objective) => void }) {
   const { docs, setCount } = useStore();
@@ -86,7 +86,7 @@ export function Quests({ onMap, onBuild }: { onMap: () => void; onBuild: (o: Obj
             <li key={t.id}><button className={`node ${status[t.id]}`} aria-pressed={task?.id === t.id} onClick={() => setPicked(t.id)}>
               <Face trader={game.traders[t.trader]} size={34} />
               <span>{t.name}<small>{taskMaps(t).map((m) => game.maps[m]?.name).filter(Boolean).join(", ") || "Any map"}</small></span>
-              {t.kappaRequired && <em>Kappa</em>}
+              {t.kappaRequired && <Kappa />}
               <small>{status[t.id] === "active" ? steps(t) : t.minPlayerLevel > 1 ? `Level ${t.minPlayerLevel}` : ""}</small>
               {!show && <Badge s={status[t.id]} />}
             </button></li>
