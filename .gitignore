@@ -6,3 +6,4 @@ src-tauri/gen/
 *.db-*
 .env*
 dist-sign.json
+.wrangler/

@@ -1,0 +1,19 @@
+name = "exfilscout-squad"
+main = "worker.js"
+compatibility_date = "2026-06-01"
+
+# Shortest time between two updates of one player. The app is told when it connects, so a change needs only a new deploy of the server.
+[vars]
+GAP_SECONDS = "5"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# No logs: the address of a room is its code.
+[observability]
+enabled = false

@@ -1,6 +1,6 @@
 # ExfilScout
 
-A free companion app for Escape from Tarkov on Windows. It shows your position, tasks and extracts on the map, tracks quests from the game's own logs, and checks item prices. No account, no subscription, no server.
+A free companion app for Escape from Tarkov on Windows. It shows your position, tasks and extracts on the map, tracks quests from the game's own logs, and checks item prices. No account, no subscription.
 
 ![Customs with active tasks and a route to one of them](docs/map.png)
 
@@ -28,7 +28,7 @@ Made in spare time. Game patches can break parts of it until they are updated.
 - **Keys**: every key with the doors it opens, the tasks that need it, its price, and whether you have it.
 - **Raid results**: after a raid, one click says whether you survived. Stats show how often you do, also for each map, with Scav raids counted apart.
 - **Game language**: the interface is in English. Names from the game can be in eleven languages, so the app and the price check match your game.
-- **Squad**: on the Raids page one player hosts and sends the code to the others, up to ten on the same home network. You see each other on the map, with the age of the position, who needs an item, and which tasks you share. Maps can be sorted by shared tasks or by all tasks of the squad.
+- **Squad**: on the Raids page one player hosts and sends the code to the others, up to ten, over the internet or, with **At home**, on the same home network without a server. You see each other on the map, with the age of the position, who needs an item, and which tasks you share. Maps can be sorted by shared tasks or by all tasks of the squad.
 - **Items, hideout, traders and statistics**, plus the live map on your phone over your home network.
 
 ![A gun in the builder with its parts, the best build for less recoil and the price ladder](docs/guns.png)
@@ -43,7 +43,7 @@ ExfilScout reads the log files and screenshots the game writes to disk. The pric
 
 Even so, only Battlestate Games decides what is allowed in its game, and it has not approved this app. Use it at your own risk.
 
-The app downloads game data from json.tarkov.dev and maps from tarkov.dev, the End of the Line map from tarkovmappro.com when you open it, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer. Only while you are in a squad, your name, raid number, position, active tasks and needed items go to its members, straight over your network without a server and without encryption.
+The app downloads game data from json.tarkov.dev and maps from tarkov.dev, the End of the Line map from tarkovmappro.com when you open it, guides from escapefromtarkov.fandom.com when you open one, and asks GitHub for a new version. Your progress stays on your computer. Only while you are in a squad, your name, raid number, position, active tasks and needed items go to its members. Online they pass through the ExfilScout server at Cloudflare over an encrypted connection; the server can read them but stores and logs nothing. With **At home** they go straight over your network, without a server and without encryption.
 
 ## First run
 

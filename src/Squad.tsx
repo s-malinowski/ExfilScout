@@ -4,15 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { needs } from "./logic";
 import { MATES, type Mate } from "./MapView";
 import { elsewhere, mates } from "./mates";
+import { enter, isRoom } from "./relay";
 import { useStore } from "./state";
 import { Copy, Glyph, Info } from "./ui";
 
-/** `key` belongs to the host and `code` to everyone else: a host has no code to join with. */
+/** Address of the squad server (see server/README.md), which must also be in the CSP of tauri.conf.json. Without one, squads work on the home network only. */
+const SERVER: string = import.meta.env.VITE_SQUAD_SERVER ?? "wss://exfilscout-squad.exfilscout.workers.dev";
+
+/** On the home network `key` belongs to the host and `code` to everyone else: a host has no code to join with. Online everyone has the same `code`. */
 type Setup = { name: string; id: string; key: string; code: string; on: boolean };
 const setupOf = (settings?: Record<string, unknown>): Setup => {
   const s = { name: "", id: "", key: "", code: "", on: false, ...(settings?.squad as Partial<Setup> | undefined) };
   return { ...s, on: s.on && !!(s.code || s.key) };
 };
+const online = (s: Setup) => !!SERVER && isRoom(s.code);
 
 /** Keeps the squad in step while it is switched on. Mounted once, in the main window. */
 export function useSquad() {
@@ -31,7 +36,21 @@ export function useSquad() {
   }, [setup, game, status, docs, raidMap, session, position]);
   const latest = useRef(me);
   latest.current = me;
-  const { code, key, on } = setup;
+  const { code, key, id } = setup, far = setup.on && online(setup), on = setup.on && !far;
+
+  const room = useRef<ReturnType<typeof enter>>(undefined);
+  useEffect(() => {
+    if (!far) return;
+    const r = room.current = enter(SERVER, code, id, (list) => setSquad((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list)), (problem) => setLink({ problem }));
+    return () => {
+      room.current = undefined;
+      r.leave();
+      setSquad([]);
+      setLink(undefined);
+    };
+  }, [far, code, id, setSquad, setLink]);
+  // After the effect above, so a new room hears about this player too.
+  useEffect(() => { if (far && me) room.current?.tell(me, taken.current.at); }, [far, code, id, me]);
 
   useEffect(() => {
     if (!on) return;
@@ -103,20 +122,23 @@ export function SquadTile() {
   const [name, setName] = useState(setup.name);
   const [code, setCode] = useState(setup.code);
   const save = (s: Partial<Setup>) => void setSetting("squad", { ...setup, name: name.trim(), id: setup.id || crypto.randomUUID(), ...s });
+  const fresh = () => crypto.randomUUID().replaceAll("-", "");
+  const home = () => save({ on: true, code: "", key: fresh() });
   const place = (m: Mate) => Object.values(game?.maps ?? {}).find((x) => x.normalizedName === m.map)?.name;
   return (
     <div className="tile squad">
-      <h2>Squad <Info text="One player hosts and sends the code to the others on the same home network. Windows may ask the host once to allow access. The squad sees your name, your position, your active tasks and the items you need. The code works until the host leaves." /></h2>
+      <h2>Squad <Info text={`${SERVER ? "One player hosts and sends the code to the others. It goes through the ExfilScout server, which stores nothing. At home: no server, but all of you must be on the same network, and the code works until the host leaves." : "One player hosts and sends the code to the others on the same home network. The code works until the host leaves."} ${SERVER ? "There Windows" : "Windows"} may ask the host once to allow access. The squad sees your name, your position, your active tasks and the items you need.`} /></h2>
       {setup.on ? <>
         <div className="field">
-          {link?.own && <Copy label="Copy code" title="Send it to your squad" text={() => link.own!} />}
+          {(link?.own || online(setup)) && <Copy label="Copy code" title="Send it to your squad" text={() => link?.own ?? setup.code} />}
           <button onClick={() => save({ on: false, name: setup.name })}>Leave</button>
           <small role="status" className={link?.problem ? "minus" : ""}>{link?.problem ?? (!link ? "Connecting…" : setup.code ? "Joined" : "Hosting")}</small>
         </div>
         {squad.length > 0 ? <ul>{squad.map((m) => <li key={m.id}><Dot mate={m} /><b>{m.name}</b><small>{place(m)}{elsewhere(m, session) && ", other raid"}</small></li>)}</ul> : link && !link.problem && <small>Nobody else yet</small>}
       </> : <>
         <div className="field"><input aria-label="Your name" placeholder="Your name" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
-          <button disabled={!name.trim()} title={name.trim() ? undefined : "Enter your name first"} onClick={() => save({ on: true, code: "", key: crypto.randomUUID().replaceAll("-", "") })}>Host</button></div>
+          <button disabled={!name.trim()} title={name.trim() ? undefined : "Enter your name first"} onClick={() => (SERVER ? save({ on: true, code: fresh() }) : home())}>Host</button>
+          {SERVER && <button disabled={!name.trim()} title="Without the server, on the same network only" onClick={home}>At home</button>}</div>
         <form className="field" onSubmit={(e) => (e.preventDefault(), save({ on: true, code: code.trim() }))}><input aria-label="Squad code" placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} /><button disabled={!name.trim() || !code.trim()}>Join</button></form>
       </>}
     </div>
