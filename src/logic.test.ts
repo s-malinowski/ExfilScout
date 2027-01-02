@@ -222,3 +222,14 @@ test("hazards buried under the whole map are dropped, the rest stay", () => {
   assert.deepEqual(map.hazards.map((h: any) => h.id), ["cellar mine", "campfire", "no height"]);
   assert.equal(bare.hazards.length, 4);
 });
+
+test("a season task gets the place tarkov.dev lacks, and keeps its own once it has one", () => {
+  const id = "6afff81825e7cd0e1237ed7f", own = [{ map: "m", positions: [] }];
+  const find = (extra: object) => {
+    const all: any = { [id]: task(id, [], { objectives: [{ id: "f", type: "findQuestItem", maps: [], ...extra }] }) };
+    addSeason(all);
+    return all[id].objectives[0];
+  };
+  assert.deepEqual([find({}).maps.length, find({}).requiredKeys.length], [1, 1]);
+  assert.equal(find({ possibleLocations: own }).possibleLocations, own);
+});

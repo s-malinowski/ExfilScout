@@ -24,9 +24,15 @@ export const SEASON: Task[] = [
   ], [PEACE]),
 ];
 
-/** Adds the season tasks that the downloaded data lacks. */
+// "No One Walks Away from This Business": tarkov.dev has neither the case nor its key. The spot is the back door of the
+// eastern cottage on Shoreline, where the lock is; the wiki puts the case in the living room behind it.
+const CASE = { task: "6afff81825e7cd0e1237ed7f", map: "5704e554d2720bac5b8b456e", key: "5a0eb6ac86f7743124037a28", at: { x: 102.5, y: -47.3, z: 102.7 } };
+
+/** Adds the season tasks and places that the downloaded data lacks. */
 export function addSeason(tasks: Record<string, Task>): void {
   for (const t of SEASON) tasks[t.id] ??= structuredClone(t);
+  const find = tasks[CASE.task]?.objectives.find((o) => o.type === "findQuestItem");
+  if (find && !find.possibleLocations?.length) Object.assign(find, { maps: [CASE.map], possibleLocations: [{ map: CASE.map, positions: [CASE.at] }], requiredKeys: [[CASE.key]] });
 }
 
 const EURO = "569668774bdc2da2298b4568";
