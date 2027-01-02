@@ -40,7 +40,7 @@ ul{margin:0;padding-left:18px}li{margin-bottom:6px}
   <img src="icon.svg" alt="" width="72" height="72" style="border:0">
   <h1>ExfilScout</h1>
   <p>Free Escape from Tarkov companion for Windows.<br><span class="dim">Open source. No account, no subscription.</span></p>
-  <a class="btn main" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
+  <a id="dl" class="btn main" href="https://github.com/s-malinowski/ExfilScout/releases/latest">Download for Windows</a>
   <a class="btn" href="https://github.com/s-malinowski/ExfilScout">Source code</a>
   <p class="dim">The installer is not signed, so SmartScreen may warn: <b>More info → Run anyway</b>.</p>
 </header>
@@ -102,4 +102,11 @@ ul{margin:0;padding-left:18px}li{margin-bottom:6px}
 
 <footer><section>Independent fan project, not affiliated with Battlestate Games.<br>Game data and maps from <a href="https://tarkov.dev">tarkov.dev</a>. <a href="https://github.com/s-malinowski/ExfilScout/blob/main/THIRD_PARTY.md">Licences</a></section></footer>
 </main>
+<script>
+// The installer's name carries the version, so ask GitHub for the newest one. If that fails, the button still opens the release page.
+fetch("https://api.github.com/repos/s-malinowski/ExfilScout/releases/latest").then(r => r.json()).then(r => {
+  const exe = r.assets.find(a => a.name.endsWith("-setup.exe"));
+  if (exe) document.getElementById("dl").href = exe.browser_download_url;
+}).catch(() => {});
+</script>
 </html>
