@@ -140,7 +140,11 @@ export function matchGrid<T extends Named>(items: T[], lines: Word[][], ticks: [
   const { short } = index(items);
   const edge = (w: Word) => ({ r: w.x + w.w + 0.03, t: w.y - 0.04 });
   // Names read without a mistake show where the grids are: their cells are a whole number of cells apart.
-  let left = lines.flatMap((l) => spans(l).filter((s) => s.text.length > 2 && /[a-z]/.test(s.text) && short.has(s.text)).map((s) => ({ r: s.x1 + 0.03, t: s.y0 - 0.04 })));
+  let left = lines.flatMap((l) => {
+    const known = spans(l).filter((s) => s.text.length > 2 && /[a-z]/.test(s.text) && short.has(s.text));
+    // The "CPU" in a few "CPU fan" side by side is not a grid of its own, next to the real one.
+    return known.filter((s) => !known.some((o) => o.text.length > s.text.length && o.x0 <= s.x0 && o.x1 >= s.x1)).map((s) => ({ r: s.x1 + 0.03, t: s.y0 - 0.04 }));
+  });
   const grids: { r: number; t: number }[] = [];
   while (left.length) {
     const near = left.map((a) => left.filter((b) => apart(a.r, b.r) < 0.04 && apart(a.t, b.t) < 0.03)).sort((a, b) => b.length - a.length)[0];

@@ -19,6 +19,12 @@ test("reads every cell of a grid, wherever it is on the screen", () => {
   assert.deepEqual(matchGrid(list, [...at(0, 0, "Bolts"), ...at(1.3, 0, "Nuts"), ...at(2.7, 0.2, "Hose")]), [], "words of a menu are not a grid");
 });
 
+test("a name that starts with another one does not make a grid of its own", () => {
+  const fans = [item("CPU fan", "CPU fan", 18000), item("PC CPU", "CPU", 20000)];
+  const spots = matchGrid(fans, [0, 1, 2, 3, 4].flatMap((cx) => at(cx, 0, "CPU fan", "CPU fan")), [0, 1, 2, 3, 4].map((cx) => [4.4 + cx, 3.2]));
+  assert.deepEqual(spots.map((s) => [s.found.map((i) => i.id).join(), s.fir]), Array(5).fill(["CPU fan", true]));
+});
+
 test("says what to keep, what to sell and what to check", () => {
   const need = (id: string, item: string, count: number, foundInRaid = false) => ({ id, traderRequirements: [], neededKeys: [], taskRequirements: [], factionName: "Any", objectives: [{ id: `${id}o`, type: "giveItem", items: [item], count, foundInRaid }] });
   const game = { items: Object.fromEntries(list.map((i) => [i.id, i])), tasks: { now: need("now", "Bolts", 1, true), later: need("later", "Secure flash drive", 1), done: need("done", "Hose", 5) }, stations: {}, traders: { t: { name: "Therapist" } }, flea: { minPlayerLevel: 99 } } as any;
