@@ -29,8 +29,8 @@ test("level and faction come from accepted tasks unless set higher by hand", () 
   assert.deepEqual(inferred(all, q({ a: "active" }), { level: 20, faction: "USEC" }), { level: 20, faction: "USEC" });
 });
 
-test("needs do not count find and hand-over twice", () => {
-  const t = task("t", [], { objectives: [{ id: "o1", type: "findItem", items: ["x"], count: 3 }, { id: "o2", type: "giveItem", items: ["x"], count: 3, foundInRaid: true }] });
+test("needs do not count find and hand-over twice, also when the items come in another order", () => {
+  const t = task("t", [], { objectives: [{ id: "o1", type: "findItem", items: ["x", "z"], count: 3 }, { id: "o2", type: "giveItem", items: ["z", "x"], count: 3, foundInRaid: true }] });
   const stations = { s: { id: "s", levels: [{ level: 1, itemRequirements: [{ item: "y", count: 2 }] }, { level: 2, itemRequirements: [{ item: "y", count: 5 }] }] } };
   const n = needs({ tasks: { t }, stations } as any, { t: "active" }, { hideout: { s: 1 }, counts: { o2: 1 } });
   assert.deepEqual(n.map((x) => [x.key, x.left, x.fir]), [["o2", 2, true], ["s:2:y", 5, false]]);

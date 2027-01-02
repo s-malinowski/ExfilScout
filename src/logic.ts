@@ -108,12 +108,13 @@ export function needs(game: Game, status: Record<string, Status>, docs: Docs): N
   };
   for (const t of Object.values(game.tasks)) {
     if (["complete", "failed"].includes(status[t.id]) || !sameFaction(t, docs)) continue;
-    const handed = new Set(t.objectives.filter((o) => o.type === "giveItem").map((o) => String(o.items)));
+    const same = (o: Objective) => String([...(o.items ?? [])].sort());
+    const handed = new Set(t.objectives.filter((o) => o.type === "giveItem").map(same));
     for (const o of t.objectives) {
       const item = o.items ?? (o.markerItem ? [o.markerItem] : o.item ? [o.item] : []);
       // "Find" and "hand over" describe the same items, so only the hand-over counts.
       if (!item.length || !["giveItem", "findItem", "plantItem", "mark", "buildWeapon"].includes(o.type)) continue;
-      if (o.type === "findItem" && handed.has(String(o.items))) continue;
+      if (o.type === "findItem" && handed.has(same(o))) continue;
       add({ item, total: o.count ?? 1, fir: !!o.foundInRaid, source: "quest", id: t.id, key: o.id, active: status[t.id] === "active" });
     }
   }
